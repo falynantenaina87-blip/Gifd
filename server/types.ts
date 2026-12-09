@@ -80,6 +80,7 @@ export interface ExtractionDiagnostics {
   playwrightTriggered: boolean;
   playwrightSkipReason: string | null;
   capturedRequests: string[];
+  playerButtonsSample?: string[];
 }
 
 export interface ExtractionResult {

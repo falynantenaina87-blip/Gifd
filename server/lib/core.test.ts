@@ -638,4 +638,66 @@ test('classifyExtractionOutcome never marks 0-lecteur film/episode as done and f
   assert.ok(diagText.includes('API /resolve a retourné une liste canonique vide'));
 });
 
+test('extractMediaPage and url-filters support DataLife Engine (DLE FSV1) sites', async () => {
+  assert.equal(isEditorialOrIgnoredUrl('https://source1.test/xfsearch/version-film/VOSTFR/', true), true);
+  assert.equal(isEditorialOrIgnoredUrl('https://source1.test/index.php?do=xfsearch&xfname=version-film', true), true);
+  assert.equal(isEditorialOrIgnoredUrl('https://source1.test/s-tv/s-vf/', true), true);
+  assert.equal(isEditorialOrIgnoredUrl('https://source1.test/15141758-omega.html', true), false);
+
+  const dleHtml = `
+    <!doctype html>
+    <html>
+      <head><title>Omega streaming complet 2026</title></head>
+      <body>
+        <h1>Omega</h1>
+        <iframe id="trailer-iframe" src="https://www.youtube.com/embed/jzwvBzTC_6c"></iframe>
+        <button class="player-option" data-url="https://vidzy.test/embed-omega1.html" data-lang="VF">Vidzy VF</button>
+        <button class="player-option">UQLOAD</button>
+      </body>
+    </html>
+  `;
+
+  const parsed = parseHtmlPage(dleHtml, 'https://source1.test/15141758-omega.html');
+  assert.equal(parsed.isDleSite, true);
+  assert.equal(parsed.hints.pid, '15141758');
+  assert.equal(parsed.hints.playerButtonsCount, 2);
+
+  const fetchImpl = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === 'https://source1.test/15141758-omega.html') {
+      return new Response(dleHtml, { status: 200, headers: { 'content-type': 'text/html' } });
+    }
+    if (url === 'https://source1.test/engine/ajax/film_api.php?id=15141758') {
+      return new Response(
+        JSON.stringify({
+          vf: {
+            VOE: 'https://voe.sx/e/omega123',
+          },
+          vostfr: [
+            { name: 'Uqload', lang: 'VOSTFR', url: 'https://uqload.cx/embed-omega456.html' },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return new Response('Not found', { status: 404 });
+  }) as typeof fetch;
+
+  const result = await extractMediaPage('https://source1.test/15141758-omega.html', {
+    fetchImpl,
+    playwrightFallback: false,
+    allowPrivateInTests: true,
+  });
+
+  assert.equal(result.pageKind, 'film');
+  assert.equal(result.lecteurs.length, 3);
+  assert.ok(result.lecteurs.some((l) => l.url_iframe === 'https://vidzy.test/embed-omega1.html'));
+  assert.ok(result.lecteurs.some((l) => l.url_iframe === 'https://voe.sx/e/omega123' && l.langue === 'VF'));
+  assert.ok(
+    result.lecteurs.some((l) => l.url_iframe === 'https://uqload.cx/embed-omega456.html' && l.langue === 'VOSTFR'),
+  );
+  assert.ok(!result.lecteurs.some((l) => l.url_iframe.includes('youtube.com')));
+});
+
+
 

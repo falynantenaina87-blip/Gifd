@@ -35,11 +35,13 @@ export interface PlayerButtonCandidate {
 export interface ParsedHtmlPage {
   pageKind: 'film' | 'episode' | 'serie_index' | 'saga_index' | 'ignored';
   htmlTitle: string | null;
+  isDleSite: boolean;
   film: FilmRecord;
   hints: ExtractionContextHints;
   discoveredEpisodes: string[];
   discoveredMovies: string[];
   playerButtons: PlayerButtonCandidate[];
+  playerButtonsSample: string[];
   directLecteurs: LecteurDraft[];
   wrapperUrls: Array<{ url: string; label: string; langueRaw: string; qualiteRaw: string }>;
   requiresJsChallenge: boolean;
@@ -168,6 +170,14 @@ export function parseHtmlPage(
   const wpJsonAltMatch = (
     $('link[rel="alternate"][type="application/json"]').attr('href') ?? ''
   ).match(/\/wp-json\/wp\/v2\/(?:posts|movies|tvshows|series|episodes|films|film)\/(\d{1,10})\b/i);
+  const dleNewsIdQueryMatch = pageUrl.match(/[?&]newsid=(\d{1,12})\b/i);
+  const dleSlugIdMatch = pageUrl.match(/\/(\d{4,12})-[^/?#]+\.html(?:$|[?#])/i);
+
+  const isDleSite =
+    Boolean(dleNewsIdQueryMatch || dleSlugIdMatch) ||
+    html.includes('/engine/ajax/') ||
+    html.includes('dle_root') ||
+    $('.player-option, button.play-button').length > 0;
 
   const tmdbId =
     $('[data-tmdb]').first().attr('data-tmdb')?.trim() ||
@@ -181,12 +191,16 @@ export function parseHtmlPage(
     $('[data-pid]').first().attr('data-pid')?.trim() ||
     $('[data-post]').first().attr('data-post')?.trim() ||
     $('[data-post-id]').first().attr('data-post-id')?.trim() ||
+    $('[data-newsid]').first().attr('data-newsid')?.trim() ||
+    $('[data-news-id]').first().attr('data-news-id')?.trim() ||
     $('[data-movie-id]').first().attr('data-movie-id')?.trim() ||
     bodyClassMatch?.[1] ||
     articleIdMatch?.[1] ||
     wpJsonAltMatch?.[1] ||
+    dleNewsIdQueryMatch?.[1] ||
+    dleSlugIdMatch?.[1] ||
     extractFirstMatch([
-      /["']?(?:pid|post_id|postId|movie_id)["']?\s*[:=]\s*["']?(\d{1,10})["']?/i,
+      /["']?(?:pid|post_id|postId|news_id|newsid|movie_id)["']?\s*[:=]\s*["']?(\d{1,12})["']?/i,
     ]);
 
   const tid =
@@ -259,7 +273,7 @@ export function parseHtmlPage(
   const hasEpisodePatternInUrl = /\/episode[s]?\/|s\d{1,2}e\d{1,3}|saison-\d+-episode-\d+/i.test(lowerUrl);
   const hasSeriePatternInUrl = /\/serie[s]?\/|\/anime[s]?\//i.test(lowerUrl) && !hasEpisodePatternInUrl;
   const playerButtonElements = $(
-    'button.cfp-item, .cfp-item, button.cfp-menu-btn, .cfp-menu-btn, .cfp-menu button, .cfp-menu a, .dooplay_player_option, [data-player], [data-iframe], [data-embed], select.player-select option, select[name*="player"] option',
+    'button.cfp-item, .cfp-item, button.cfp-menu-btn, .cfp-menu-btn, .cfp-menu button, .cfp-menu a, .dooplay_player_option, button.player-option, .player-option, button.play-button, .play-button, [data-player], [data-player-url], [data-iframe], [data-embed], [data-embed-url], select.player-select option, select[name*="player"] option',
   );
 
   let pageKind: ParsedHtmlPage['pageKind'] = 'film';
@@ -433,21 +447,46 @@ export function parseHtmlPage(
     }
   };
 
+  const playerButtonsSample: string[] = [];
+
   playerButtonElements.each((_, el) => {
     const $el = $(el);
     const label = $el.text().replace(/\s+/g, ' ').trim();
+    const onclickAttr = $el.attr('onclick') ?? '';
+    const onclickUrl = onclickAttr ? extractEmbedUrlsFromScriptOrHtml(onclickAttr, pageUrl)[0] ?? null : null;
+    const hrefAttr = $el.attr('href')?.trim();
+    const validHref =
+      hrefAttr && hrefAttr !== '#' && !hrefAttr.startsWith('javascript:') && !hrefAttr.startsWith('#')
+        ? hrefAttr
+        : null;
+
     const directUrl =
       $el.attr('data-url') ||
+      $el.attr('data-player-url') ||
+      $el.attr('data-embed-url') ||
       $el.attr('data-src') ||
       $el.attr('data-iframe') ||
       $el.attr('data-embed') ||
       $el.attr('data-link') ||
+      $el.attr('data-href') ||
+      $el.attr('data-player') ||
       ($el.is('option') ? $el.attr('value') : undefined) ||
+      validHref ||
+      onclickUrl ||
       null;
+
+    if (playerButtonsSample.length < 5) {
+      const attrsSummary = Object.entries(el.attribs ?? {})
+        .slice(0, 5)
+        .map(([k, v]) => `${k}=${String(v).slice(0, 60)}`)
+        .join(' ');
+      playerButtonsSample.push(`<${el.tagName} ${attrsSummary}>${label.slice(0, 40)}`);
+    }
 
     const langueRaw =
       $el.attr('data-lang') ||
       $el.attr('data-langue') ||
+      $el.attr('data-version') ||
       $el.closest('[data-lang]').attr('data-lang') ||
       label;
 
@@ -455,6 +494,7 @@ export function parseHtmlPage(
     const serverName =
       $el.attr('data-server') ||
       $el.attr('data-name') ||
+      $el.attr('data-host') ||
       label ||
       'Serveur';
 
@@ -468,7 +508,7 @@ export function parseHtmlPage(
       langueRaw,
       qualiteRaw,
       directUrl,
-      postId: $el.attr('data-post') ?? $el.attr('data-pid') ?? null,
+      postId: $el.attr('data-post') ?? $el.attr('data-pid') ?? $el.attr('data-newsid') ?? null,
       nume: $el.attr('data-nume') ?? null,
       type: $el.attr('data-type') ?? null,
       nonce: $el.attr('data-nonce') ?? nonce,
@@ -478,8 +518,10 @@ export function parseHtmlPage(
     });
   });
 
-  // Direct iframes in DOM
+  // Direct iframes in DOM (hors iframes bande-annonce)
   $('iframe').each((_, el) => {
+    const idAttr = ($(el).attr('id') ?? '').toLowerCase();
+    if (idAttr.includes('trailer')) return;
     const src = $(el).attr('src') || $(el).attr('data-src') || $(el).attr('data-lazy-src');
     if (src) {
       const title = $(el).attr('title') || $(el).attr('data-server') || 'Iframe directe';
@@ -496,6 +538,7 @@ export function parseHtmlPage(
   return {
     pageKind,
     htmlTitle: titleTag || null,
+    isDleSite,
     film,
     hints: {
       tmdb_id: tmdbId,
@@ -508,6 +551,7 @@ export function parseHtmlPage(
     discoveredEpisodes: Array.from(episodeUrls),
     discoveredMovies: Array.from(movieUrls),
     playerButtons,
+    playerButtonsSample,
     directLecteurs,
     wrapperUrls,
     requiresJsChallenge,

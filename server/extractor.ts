@@ -838,6 +838,7 @@ export async function extractMediaPage(
     playwrightTriggered: false,
     playwrightSkipReason: null,
     capturedRequests: [],
+    playerButtonsSample: parsed.playerButtonsSample,
   };
 
   await mapPoolSettled(parsed.wrapperUrls, 6, async (w) => {
@@ -863,8 +864,114 @@ export async function extractMediaPage(
     }
   });
 
-  // Appel API REST /wp-json/coflix/v1/resolve si indices présents
-  if (parsed.hints.tmdb_id || parsed.hints.pid || parsed.hints.tid) {
+  // Appel API DLE (/engine/ajax/film_api.php?id=<newsid>) si site DataLife Engine détecté
+  if (parsed.isDleSite && parsed.hints.pid) {
+    const filmApiUrl = `${sourceOrigin}/engine/ajax/film_api.php?id=${encodeURIComponent(parsed.hints.pid)}`;
+    diagnostics.resolveUrl = filmApiUrl;
+    const apiStarted = Date.now();
+    try {
+      const apiRes = await fetchImpl(filmApiUrl, {
+        headers: {
+          ...buildHeaders(filmApiUrl, cookie, userAgent, parsedUrl.toString()),
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        signal: AbortSignal.timeout(playTimeoutMs),
+      });
+      diagnostics.resolveStatus = apiRes.status;
+      apiCalls.push({
+        method: 'GET',
+        url: filmApiUrl,
+        status: apiRes.status,
+        durationMs: Date.now() - apiStarted,
+        note: 'dle-film-api',
+      });
+
+      const apiRawText = await apiRes.text().catch(() => '');
+      diagnostics.resolveBodySnippet = apiRawText.replace(/\s+/g, ' ').trim().slice(0, 240) || null;
+
+      if (apiRes.ok && apiRawText) {
+        const candidates: Array<{ url: string; label: string; lang: string; quality: string }> = [];
+        const trimmed = apiRawText.trim();
+        if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+          try {
+            const json = JSON.parse(trimmed) as unknown;
+            const { items } = normalizeCoflixResolvePayload(json);
+            for (const it of items) {
+              if (it.url) {
+                candidates.push({
+                  url: it.url,
+                  label: it.name,
+                  lang: it.langue,
+                  quality: it.qualite,
+                });
+              }
+            }
+          } catch {
+            // fallback to script/html extraction below
+          }
+        }
+
+        for (const extracted of extractEmbedUrlsFromScriptOrHtml(apiRawText, filmApiUrl)) {
+          candidates.push({
+            url: extracted,
+            label: detectProvider(extracted),
+            lang: '',
+            quality: '',
+          });
+        }
+
+        await mapPoolSettled(candidates, 6, async (cand) => {
+          try {
+            const abs = new URL(cand.url, filmApiUrl).toString();
+            if (!isAllowedPlayerUrl(abs, cand.label)) return;
+
+            if (isWrapperUrl(abs, sourceOrigin)) {
+              const unwrapped = await resolveWrapperChain(abs, sourceOrigin, {
+                cookie,
+                userAgent,
+                fetchImpl,
+                timeoutMs: wrapperTimeoutMs,
+                allowPrivateInTests,
+                apiCalls,
+              });
+              if (unwrapped.finalUrl && isAllowedPlayerUrl(unwrapped.finalUrl, cand.label)) {
+                addLecteur({
+                  nom_serveur: cand.label || detectProvider(unwrapped.finalUrl),
+                  fournisseur: detectProvider(unwrapped.finalUrl, cand.label),
+                  langue: normalizeLangue(cand.lang || cand.label),
+                  qualite: normalizeQualite(cand.quality || cand.label),
+                  url_iframe: unwrapped.finalUrl,
+                  statut: 'actif',
+                  source_step: 'dle-film-api',
+                  resolution_hops: [abs, ...unwrapped.hops],
+                });
+              }
+            } else {
+              addLecteur({
+                nom_serveur: cand.label || detectProvider(abs),
+                fournisseur: detectProvider(abs, cand.label),
+                langue: normalizeLangue(cand.lang || cand.label),
+                qualite: normalizeQualite(cand.quality || cand.label),
+                url_iframe: abs,
+                statut: 'actif',
+                source_step: 'dle-film-api',
+                resolution_hops: [abs],
+              });
+            }
+          } catch {
+            // ignore invalid url
+          }
+        });
+      }
+    } catch (err) {
+      warnings.push(
+        `Appel /engine/ajax/film_api.php échoué : ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  // Appel API REST /wp-json/coflix/v1/resolve si indices WordPress présents (hors site DLE)
+  if (!parsed.isDleSite && (parsed.hints.tmdb_id || parsed.hints.pid || parsed.hints.tid)) {
     const resolveParams = new URLSearchParams();
     if (parsed.hints.tmdb_id) resolveParams.set('tmdb', parsed.hints.tmdb_id);
     if (parsed.hints.type === 'tv' || parsed.pageKind === 'episode') {
@@ -1141,6 +1248,33 @@ export async function extractMediaPage(
       await pool.withPage(parsedUrl.toString(), cookie, userAgent, async (page) => {
         const interceptedUrls: Array<{ url: string; label: string }> = [];
         let signalSeq = 0;
+        let finalFrameSignalSeq = 0;
+        let sawProtectChallenge = false;
+        let activeClickLabel = '';
+
+        page.on('framenavigated', (frame) => {
+          if (frame === page.mainFrame()) return;
+          const fUrl = frame.url();
+          if (!fUrl || !/^https?:\/\//i.test(fUrl)) return;
+          const lower = fUrl.toLowerCase();
+          if (lower.includes('/protect/') || lower.includes('challenge-platform') || lower.includes('turnstile')) {
+            sawProtectChallenge = true;
+            return;
+          }
+          if (!isAllowedPlayerUrl(fUrl, activeClickLabel)) return;
+
+          if (diagnostics.capturedRequests.length < 25) {
+            diagnostics.capturedRequests.push(`FRAME ${fUrl}`);
+          }
+          interceptedUrls.push({
+            url: fUrl,
+            label: activeClickLabel || detectProvider(fUrl),
+          });
+          signalSeq += 1;
+          if (!isWrapperUrl(fUrl, sourceOrigin)) {
+            finalFrameSignalSeq += 1;
+          }
+        });
 
         page.on('response', async (response) => {
           const rUrl = response.url();
@@ -1150,12 +1284,19 @@ export async function extractMediaPage(
             lower.includes('/wp-json/coflix/v1/resolve') ||
             lower.includes('/wp-json/coflix/v1/play') ||
             lower.includes('/wp-json/coflix/v1/hls') ||
+            lower.includes('/engine/ajax/film_api.php') ||
+            lower.includes('/engine/ajax/release-api.php') ||
+            lower.includes('/protect/') ||
+            lower.includes('_go.php') ||
             lower.includes('admin-ajax.php') ||
             lower.includes('embed.php') ||
             lower.includes('video.php') ||
             /\.(m3u8|mp4)(\?|$)/i.test(lower);
 
           if (!isPlayerNetwork) return;
+          if (lower.includes('/protect/')) {
+            sawProtectChallenge = true;
+          }
 
           if (diagnostics.capturedRequests.length < 25) {
             diagnostics.capturedRequests.push(`${status} ${rUrl}`);
@@ -1166,8 +1307,11 @@ export async function extractMediaPage(
             if (loc) {
               try {
                 const absLoc = new URL(loc, rUrl).toString();
-                interceptedUrls.push({ url: absLoc, label: detectProvider(absLoc) });
+                interceptedUrls.push({ url: absLoc, label: activeClickLabel || detectProvider(absLoc) });
                 signalSeq += 1;
+                if (!isWrapperUrl(absLoc, sourceOrigin) && isAllowedPlayerUrl(absLoc)) {
+                  finalFrameSignalSeq += 1;
+                }
               } catch {
                 // ignore invalid redirect
               }
@@ -1177,8 +1321,9 @@ export async function extractMediaPage(
 
           if (lower.includes('/wp-json/coflix/v1/hls') || /\.(m3u8|mp4)(\?|$)/i.test(lower)) {
             if (status >= 200 && status < 400) {
-              interceptedUrls.push({ url: rUrl, label: 'Direct' });
+              interceptedUrls.push({ url: rUrl, label: activeClickLabel || 'Direct' });
               signalSeq += 1;
+              finalFrameSignalSeq += 1;
             }
             return;
           }
@@ -1221,7 +1366,7 @@ export async function extractMediaPage(
                   if (typeof rawField === 'string' && rawField.trim()) {
                     try {
                       const abs = new URL(rawField.trim(), rUrl).toString();
-                      interceptedUrls.push({ url: abs, label: detectProvider(abs) });
+                      interceptedUrls.push({ url: abs, label: activeClickLabel || detectProvider(abs) });
                       signalSeq += 1;
                     } catch {
                       // ignore invalid url
@@ -1230,7 +1375,7 @@ export async function extractMediaPage(
                 }
                 if (typeof rec.html === 'string') {
                   for (const u of extractEmbedUrlsFromScriptOrHtml(rec.html, rUrl)) {
-                    interceptedUrls.push({ url: u, label: detectProvider(u) });
+                    interceptedUrls.push({ url: u, label: activeClickLabel || detectProvider(u) });
                     signalSeq += 1;
                   }
                 }
@@ -1242,17 +1387,17 @@ export async function extractMediaPage(
 
           const extracted = extractEmbedUrlsFromScriptOrHtml(text, rUrl);
           for (const u of extracted) {
-            interceptedUrls.push({ url: u, label: detectProvider(u) });
+            interceptedUrls.push({ url: u, label: activeClickLabel || detectProvider(u) });
             signalSeq += 1;
           }
         });
 
         await page.goto(parsedUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 25000 });
 
-        // Attendre que le popup VIP ou les boutons /resolve apparaissent (jusqu'à 3.5 s)
+        // Attendre que le popup VIP ou les boutons /resolve / DLE apparaissent (jusqu'à 3.5 s)
         await page
           .waitForSelector(
-            'button#cf-vip-ok, #cf-vip-ok, .cfp-item, .cfp-menu-btn, .dooplay_player_option, iframe[src]',
+            'button#cf-vip-ok, #cf-vip-ok, .cfp-item, .cfp-menu-btn, .dooplay_player_option, button.player-option, .player-option, button.play-button, iframe[src]',
             { timeout: 3500 },
           )
           .catch(() => {});
@@ -1264,35 +1409,75 @@ export async function extractMediaPage(
           await page.waitForTimeout(250);
         }
 
-        // Laisser le XHR /wp-json/coflix/v1/resolve injecter les boutons serveurs si pas encore visibles
+        // Laisser le XHR /resolve ou /film_api injecter les boutons serveurs si pas encore visibles
         await page
-          .waitForSelector('.cfp-item, .cfp-menu-btn, .dooplay_player_option, iframe[src]', {
-            timeout: 2500,
-          })
+          .waitForSelector(
+            '.cfp-item, .cfp-menu-btn, .dooplay_player_option, button.player-option, .player-option, button.play-button, iframe[src]',
+            { timeout: 2500 },
+          )
           .catch(() => {});
 
         const getIframeSrcs = () =>
           page
             .evaluate(() =>
               Array.from(document.querySelectorAll('iframe'))
+                .filter((f) => !(f.id || '').toLowerCase().includes('trailer'))
                 .map((f) => f.getAttribute('src') || f.getAttribute('data-src') || '')
                 .filter(Boolean),
             )
             .catch(() => [] as string[]);
 
-        const waitReactiveSignal = async (prevSeq: number, prevIframeCount: number, maxMs = 1200) => {
+        let turnstileWaitsUsed = 0;
+
+        const waitReactiveSignal = async (
+          prevSeq: number,
+          prevFinalSeq: number,
+          prevIframeCount: number,
+          maxMs = 1200,
+        ) => {
           const deadline = Date.now() + maxMs;
           while (Date.now() < deadline) {
-            if (signalSeq > prevSeq) return;
+            if (signalSeq > prevSeq) break;
             const currentIframes = await getIframeSrcs();
-            if (currentIframes.length > prevIframeCount) return;
+            if (currentIframes.length > prevIframeCount) break;
             await page.waitForTimeout(50);
+          }
+
+          // Si /protect/embed.php (Turnstile) vient de s'ouvrir et aucun lecteur final n'est encore arrivé, attendre jusqu'à 9s (max 2 fois par page)
+          if (sawProtectChallenge && finalFrameSignalSeq === prevFinalSeq && turnstileWaitsUsed < 2) {
+            turnstileWaitsUsed += 1;
+            const turnstileDeadline = Date.now() + 9000;
+            while (Date.now() < turnstileDeadline) {
+              if (finalFrameSignalSeq > prevFinalSeq) return;
+              await page.waitForTimeout(250);
+            }
           }
         };
 
+        // DLE (FSV1) : cliquer sur button.play-button en premier (charge souvent le lecteur principal sans Turnstile)
+        const playBtnCount = await page.locator('button.play-button, .play-button').count().catch(() => 0);
+        for (let pIdx = 0; pIdx < Math.min(playBtnCount, 2); pIdx += 1) {
+          const pBtn = page.locator('button.play-button, .play-button').nth(pIdx);
+          const pLabel = ((await pBtn.textContent().catch(() => '')) ?? '').replace(/\s+/g, ' ').trim();
+          activeClickLabel = pLabel || 'Lecteur Principal';
+          const prevSeq = signalSeq;
+          const prevFinalSeq = finalFrameSignalSeq;
+          const beforeIframes = await getIframeSrcs();
+          await pBtn.click({ timeout: 2000 }).catch(() => {});
+          await waitReactiveSignal(prevSeq, prevFinalSeq, beforeIframes.length, 1500);
+          for (const src of await getIframeSrcs()) {
+            interceptedUrls.push({ url: src, label: activeClickLabel });
+          }
+        }
+
         const clickedSignatures = new Set<string>();
         const clickServerButtons = async (tabTag: string) => {
-          const itemSelectors = ['.cfp-item.is-embed', '.cfp-item', '.dooplay_player_option'];
+          const itemSelectors = [
+            '.cfp-item.is-embed',
+            '.cfp-item',
+            '.dooplay_player_option',
+            '.player-option',
+          ];
           for (const selector of itemSelectors) {
             const count = await page.locator(selector).count().catch(() => 0);
             for (let idx = 0; idx < Math.min(count, 16); idx += 1) {
@@ -1300,18 +1485,27 @@ export async function extractMediaPage(
               const label = ((await btn.textContent().catch(() => '')) ?? '').replace(/\s+/g, ' ').trim();
               const dataK = (await btn.getAttribute('data-k').catch(() => '')) ?? '';
               const dataI = (await btn.getAttribute('data-i').catch(() => '')) ?? '';
-              const sig = dataK && dataI ? `k:${dataK}|i:${dataI}` : `${tabTag}|${selector}|${idx}|${label}`;
+              const dataUrl = (await btn.getAttribute('data-url').catch(() => '')) ?? '';
+              const sig =
+                dataK && dataI
+                  ? `k:${dataK}|i:${dataI}`
+                  : dataUrl
+                    ? `u:${dataUrl}`
+                    : `${tabTag}|${label || idx}`;
               if (clickedSignatures.has(sig)) continue;
               clickedSignatures.add(sig);
 
+              activeClickLabel = `${label} ${tabTag}`.trim();
+              sawProtectChallenge = false;
               const prevSeq = signalSeq;
+              const prevFinalSeq = finalFrameSignalSeq;
               const beforeIframes = await getIframeSrcs();
               await btn.click({ timeout: 2000 }).catch(() => {});
-              await waitReactiveSignal(prevSeq, beforeIframes.length, 1200);
+              await waitReactiveSignal(prevSeq, prevFinalSeq, beforeIframes.length, 1200);
 
               const iframeSrcs = await getIframeSrcs();
               for (const src of iframeSrcs) {
-                interceptedUrls.push({ url: src, label: `${label} ${tabTag}`.trim() });
+                interceptedUrls.push({ url: src, label: activeClickLabel });
               }
             }
           }
@@ -1325,10 +1519,13 @@ export async function extractMediaPage(
         for (let mIdx = 0; mIdx < Math.min(menuCount, 12); mIdx += 1) {
           const menuBtn = page.locator('.cfp-menu-btn, button.cfp-menu-btn').nth(mIdx);
           const menuLabel = ((await menuBtn.textContent().catch(() => '')) ?? '').replace(/\s+/g, ' ').trim();
+          activeClickLabel = menuLabel;
+          sawProtectChallenge = false;
           const prevSeq = signalSeq;
+          const prevFinalSeq = finalFrameSignalSeq;
           const beforeIframes = await getIframeSrcs();
           await menuBtn.click({ timeout: 2000 }).catch(() => {});
-          await waitReactiveSignal(prevSeq, beforeIframes.length, 800);
+          await waitReactiveSignal(prevSeq, prevFinalSeq, beforeIframes.length, 800);
 
           const iframeSrcs = await getIframeSrcs();
           for (const src of iframeSrcs) {
@@ -1338,9 +1535,10 @@ export async function extractMediaPage(
           await clickServerButtons(menuLabel || `menu-${mIdx}`);
         }
 
-        // Collecter aussi les iframes initiales / finales du DOM
+        // Collecter aussi les iframes initiales / finales du DOM (hors trailers)
         const domIframes = await page.evaluate(() =>
           Array.from(document.querySelectorAll('iframe'))
+            .filter((f) => !(f.id || '').toLowerCase().includes('trailer'))
             .map((f) => ({
               url: f.getAttribute('src') || f.getAttribute('data-src') || '',
               label: f.getAttribute('title') || 'Iframe Playwright',

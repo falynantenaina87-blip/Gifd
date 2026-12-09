@@ -26,6 +26,7 @@ const EDITORIAL_PATH_PATTERNS = [
   '/politique-de-confidentialite',
   '/wp-login',
   '/wp-admin',
+  '/xfsearch/',
 ];
 
 const IGNORED_PLAYER_DOMAINS_OR_KEYWORDS = [
@@ -72,10 +73,10 @@ const KNOWN_PROVIDERS: Array<{ match: RegExp; name: string }> = [
 ];
 
 const SERIES_OR_ANIME_SITEMAP_RE =
-  /(?:^|[/_-])(?:series?|episodes?|animes?|saisons?|tv|dorama|kdrama)(?:[/_.-]|$)/i;
+  /(?:^|[/_-])(?:series?|episodes?|animes?|saisons?|s-tv|tv|dorama|kdrama)(?:[/_.-]|$)/i;
 
 const SERIES_OR_ANIME_PATH_RE =
-  /\/(?:serie|series|episode|episodes|anime|animes|saison|saisons|tv|dorama|kdrama)(?:\/|$)/i;
+  /\/(?:serie|series|episode|episodes|anime|animes|saison|saisons|s-tv|tv|dorama|kdrama)(?:\/|$)/i;
 
 const EPISODE_SLUG_RE =
   /(?:^|[/_-])(?:s\d{1,3}[-_.]?e\d{1,4}|saison[-_]\d+[-_]episode[-_]\d+|episode[-_]\d+)(?:[/_.-]|$)/i;
@@ -134,6 +135,10 @@ export function isEditorialOrIgnoredUrl(rawUrl: string, moviesOnly = false): boo
     if (EDITORIAL_PATH_PATTERNS.some((p) => pathname.includes(p))) {
       return true;
     }
+    const doParam = parsed.searchParams.get('do')?.toLowerCase();
+    if (doParam === 'xfsearch' || doParam === 'search' || doParam === 'feedback') {
+      return true;
+    }
     if (moviesOnly && isSeriesOrAnimeUrl(rawUrl)) {
       return true;
     }
@@ -168,6 +173,8 @@ export function isWrapperUrl(rawUrl: string, sourceOrigin?: string): boolean {
   if (
     lower.includes('embed.php') ||
     lower.includes('video.php') ||
+    lower.includes('/protect/') ||
+    lower.includes('/engine/ajax/') ||
     lower.includes('/wp-json/coflix/v1/play') ||
     lower.includes('admin-ajax.php')
   ) {

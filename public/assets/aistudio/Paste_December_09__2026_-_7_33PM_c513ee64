@@ -1,0 +1,1128 @@
+{
+  "inspector": "VidGrab AI Site Inspector v2",
+  "anonymized": true,
+  "eventsCount": 183,
+  "hostsLegend": {
+    "source1.test": "site_source",
+    "host1.test": "lecteur_ou_cdn",
+    "host2.test": "lecteur_ou_cdn",
+    "host3.test": "lecteur_ou_cdn",
+    "host4.test": "lecteur_ou_cdn",
+    "host5.test": "lecteur_ou_cdn",
+    "host6.test": "lecteur_ou_cdn",
+    "embed7-uqload.test": "lecteur_ou_cdn",
+    "host8.test": "lecteur_ou_cdn",
+    "embed9-okru.test": "lecteur_ou_cdn",
+    "embed10-dood.test": "lecteur_ou_cdn",
+    "host11.test": "lecteur_ou_cdn",
+    "host12.test": "lecteur_ou_cdn",
+    "host13.test": "lecteur_ou_cdn",
+    "host14.test": "lecteur_ou_cdn",
+    "host15.test": "lecteur_ou_cdn",
+    "host16.test": "lecteur_ou_cdn",
+    "host17.test": "lecteur_ou_cdn",
+    "host18.test": "lecteur_ou_cdn",
+    "host19.test": "lecteur_ou_cdn",
+    "host20.test": "lecteur_ou_cdn",
+    "host21.test": "lecteur_ou_cdn",
+    "host22.test": "lecteur_ou_cdn",
+    "host23.test": "lecteur_ou_cdn"
+  },
+  "events": [
+    {
+      "time": "19:29:45.248",
+      "category": "SYS",
+      "summary": "Journal des actions réinitialisé"
+    },
+    {
+      "time": "19:29:45.442",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-dsxjb9xv5tf6.html?autoplay=1"
+    },
+    {
+      "time": "19:29:47.551",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-dsxjb9xv5tf6.html?autoplay=1"
+    },
+    {
+      "time": "19:29:49.665",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-dsxjb9xv5tf6.html?autoplay=1"
+    },
+    {
+      "time": "19:29:50.058",
+      "category": "NAV",
+      "summary": "Navigation: https:\/\/source1.test\/"
+    },
+    {
+      "time": "19:29:50.137",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/vidzy_token.php?as=js"
+    },
+    {
+      "time": "19:29:50.577",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/fss_topslider.php?cat=11&from=0&limit=15"
+    },
+    {
+      "time": "19:29:50.579",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/fss_topslider.php?cat=22&from=0&limit=15"
+    },
+    {
+      "time": "19:29:50.589",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/user-auto-prefs.php"
+    },
+    {
+      "time": "19:29:50.615",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/library.php?action=check_bulk&ids=<len:323>"
+    },
+    {
+      "time": "19:29:50.697",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/fss_notif.php?action=count&since=0&_=1796833790693"
+    },
+    {
+      "time": "19:29:50.700",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/remote.php?action=ping&_=1796833790695"
+    },
+    {
+      "time": "19:29:50.709",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/fss_ads.php?action=serve&slot=top&seen="
+    },
+    {
+      "time": "19:29:50.984",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/library-guest.php?action=check_bulk&ids=<len:323>"
+    },
+    {
+      "time": "19:29:51.071",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host2.test\/script\/suurl5.php?r=11327438&chu=<len:61>&chmob=?1&chp=Android&cbur=0.21083330607616013&cbiframe=0&cbWidth=458&cbHeight=840&cbtitle=<len:52>&cbpage=https:\/\/french-stream.net\/&cbref=&cbdescription=<len:164>&cbkeywords=&cbcdn=dmxnlghzkltjk.site&ufp=<len:78>&ts=1796833790492&srs=fcf41b182ab4d64808b8371bcf2c47e3&atv=91.1&abt=pa&btp=0.01&abtg=1&adbv=3-cdn-js"
+    },
+    {
+      "time": "19:29:52.172",
+      "category": "DOM",
+      "summary": "Structure \/",
+      "details": "{\"reason\":\"page_finished\",\"path\":\"\/\",\"cf\":false,\"forms\":[{\"action\":\"\/index.php\",\"method\":\"get\",\"input\":\"input#story\"},{\"action\":\"\",\"method\":\"post\",\"input\":\"input#login_name\"},{\"action\":\"\",\"method\":\"post\",\"input\":\"\"}],\"selects\":[],\"linksCount\":48,\"linksSample\":[{\"text\":\"Films avec VF\",\"href\":\"\/films\/vf\/\"},{\"text\":\"Avec VOSTFR\",\"href\":\"\/xfsearch\/version-film\/VOSTFR\/\"},{\"text\":\"Série avec VF\",\"href\":\"\/s-tv\/s-vf\/\"},{\"text\":\"Série VOSTFR\",\"href\":\"\/s-tv\/s-vostfr\/\"},{\"text\":\"VF+VOSTFR\",\"href\":\"\/index.php?do=xfsearch&xfname=version-film&xf=VF%2BVOSTFR\"}],\"iframes\":[{\"id\":\"pop-trailer-frame\",\"cls\":\"\",\"src\":\"\"},{\"id\":\"\",\"cls\":\"\",\"src\":\"\"}],\"jsVars\":[]}"
+    },
+    {
+      "time": "19:29:54.832",
+      "category": "CLICK",
+      "summary": "Clic div.ul-act.ul-act-favorite \"Favoris\"",
+      "details": "\/"
+    },
+    {
+      "time": "19:29:54.841",
+      "category": "API",
+      "summary": "XHR POST \/engine\/ajax\/library-guest.php",
+      "details": "\/engine\/ajax\/library-guest.php"
+    },
+    {
+      "time": "19:29:54.850",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/library-guest.php"
+    },
+    {
+      "time": "19:29:55.194",
+      "category": "API",
+      "summary": "XHR GET \/engine\/ajax\/library-guest.php?action=counts&skin=FSV1",
+      "details": "\/engine\/ajax\/library-guest.php?action=counts&skin=FSV1"
+    },
+    {
+      "time": "19:29:55.198",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/library-guest.php?action=counts&skin=FSV1"
+    },
+    {
+      "time": "19:29:57.608",
+      "category": "CLICK",
+      "summary": "Clic a.short-poster.img-box \"2026 Favoris Watchlist Top Ma liste\"",
+      "details": "\/index.php?newsid=15132199"
+    },
+    {
+      "time": "19:29:58.557",
+      "category": "NAV",
+      "summary": "Navigation: https:\/\/source1.test\/index.php?newsid=15132199"
+    },
+    {
+      "time": "19:29:58.723",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/vidzy_token.php?as=js"
+    },
+    {
+      "time": "19:29:59.371",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/css\/fss-dock-search-u1.css?v=8"
+    },
+    {
+      "time": "19:29:59.395",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/js\/fss-dock-search-u1.js?v=grp9more1"
+    },
+    {
+      "time": "19:29:59.399",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/library-guest.php?action=check&news_id=15132199"
+    },
+    {
+      "time": "19:29:59.399",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/library-guest.php"
+    },
+    {
+      "time": "19:29:59.400",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/user-auto-prefs.php"
+    },
+    {
+      "time": "19:29:59.404",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/progress-track.php?action=get&news_id=15132199"
+    },
+    {
+      "time": "19:29:59.421",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/embed\/jzwvBzTC_6c?autoplay=1&mute=1&loop=1&playlist=jzwvBzTC_6c&controls=0&showinfo=0&rel=0&iv_load_policy=3&modestbranding=1&fs=0&disablekb=1&cc_load_policy=0&hl=fr&origin=https:\/\/french-stream.net&start=10&end=300&enablejsapi=1"
+    },
+    {
+      "time": "19:29:59.422",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/opensub.php"
+    },
+    {
+      "time": "19:29:59.441",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/release-api.php?action=release_list&post_id=15132199"
+    },
+    {
+      "time": "19:29:59.454",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/fss_notif.php?action=count&since=0&_=1796833799451"
+    },
+    {
+      "time": "19:29:59.457",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/fss_ads.php?action=serve&slot=square&seen="
+    },
+    {
+      "time": "19:29:59.508",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/library.php?action=check&news_id=15132199&skin=FSV1"
+    },
+    {
+      "time": "19:29:59.509",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/film_api.php?id=15132199"
+    },
+    {
+      "time": "19:29:59.510",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/library.php"
+    },
+    {
+      "time": "19:29:59.966",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/library-guest.php?action=check&news_id=15132199&skin=FSV1"
+    },
+    {
+      "time": "19:30:00.479",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/s\/_\/ytembeds\/_\/ss\/k=ytembeds.base.feXu08ifgw4.L.W.O\/am=AAAAAEAAADg\/d=1\/br=1\/rs=AGKMywH2NVhD1sjXSnulDrUnJ9P5Mzp2gg\/m=root,base"
+    },
+    {
+      "time": "19:30:00.941",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/s\/_\/ytembeds\/_\/js\/k=ytembeds.base.en_US.UQ4AJlXS6ek.2021.O\/am=AAAAAEAAADg\/d=1\/excm=base,root\/br=1\/rs=AGKMywGvsctcOUjd_jZLVwoiCvu55yik7g\/m=root,base"
+    },
+    {
+      "time": "19:30:00.945",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/s\/player\/65ba00d2\/player_embed_es6_tcl.vflset\/fr_FR\/base.js"
+    },
+    {
+      "time": "19:30:01.294",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/s\/_\/ytembeds\/_\/js\/k=ytembeds.base.en_US.UQ4AJlXS6ek.2021.O\/ck=ytembeds.base.feXu08ifgw4.L.W.O\/am=AAAAAEAAADg\/d=1\/exm=base,root\/excm=base,root\/ed=1\/br=1\/rs=AGKMywGTzwvnUzfhjBvSpOUNGeCYXWv6vA\/m=r78Drb"
+    },
+    {
+      "time": "19:30:01.341",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/engine\/ajax\/library-guest.php"
+    },
+    {
+      "time": "19:30:02.104",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host3.test\/embed\/jzwvBzTC_6c?autoplay=1&mute=1&loop=1&playlist=jzwvBzTC_6c&controls=0&showinfo=0&rel=0&iv_load_policy=3&modestbranding=1&fs=0&disablekb=1&cc_load_policy=0&hl=fr&origin=https:\/\/french-stream.net&start=10&end=300&enablejsapi=1"
+    },
+    {
+      "time": "19:30:02.235",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/videoplayback?expire=1796855402&ei=CoIZa6rMAeC-hcIP9-nhoA4&ip=102.68.199.43&id=<len:46>&source=youtube&requiressl=yes&xpc=EgVo2aDSNQ==&cps=326&met=1796833802,&mh=2h&mm=31,29&mn=sn-vg5obxhb-uogz,sn-5hne6nsd&ms=au,rdu&mv=m&mvi=1&pl=24&rms=au,au&pcm2=no&initcwndbps=279000&spc=<len:74>&svpuc=1&ns=VpVBiu9yooCeZJakL_ogGYEa&sabr=1&rqh=1&mt=1796833402&fvip=3&epbp=1&keepalive=yes&fexp=51565115,52183203,52390982&c=WEB_EMBEDDED_PLAYER&n=Bg8UR2QSurCNgg&sparams=<len:64>&sig=<len:100>&lsparams=<len:45>&lsig=<len:104>&cpn=uHfioZLUu3xTmov8&cver=2.20261207.00.00&rn=1&alr=yes"
+    },
+    {
+      "time": "19:30:02.268",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/s\/player\/65ba00d2\/player_embed_es6_tcl.vflset\/fr_FR\/captions.js"
+    },
+    {
+      "time": "19:30:02.609",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/api\/timedtext?v=jzwvBzTC_6c&ei=CoIZa6rMAeC-hcIP9-nhoA4&opi=112496729&xoaf=5&xowf=1&xospf=1&hl=fr&ip=0.0.0.0&ipbits=0&expire=1796859002&sparams=ip,ipbits,expire,v,ei,opi,xoaf&signature=<len:81>&key=<len:3>&lang=fr&fmt=json3&xorb=2&xobt=3&xovt=3&cbrand=motorola&cbr=Chrome Mobile Webview&cbrver=158.0.8127.92&c=WEB_EMBEDDED_PLAYER&cver=2.20261207.00.00&cplayer=UNIPLAYER&cmodel=one 5g ace&cos=Android&cosver=11&cplatform=MOBILE"
+    },
+    {
+      "time": "19:30:03.078",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/api\/stats\/qoe?fmt=247&cpn=uHfioZLUu3xTmov8&el=embedded&ns=yt&fexp=<len:524>&cl=1037727503&seq=1&docid=jzwvBzTC_6c&ei=CoIZa6rMAeC-hcIP9-nhoA4&event=streamingstats&plid=AAZiNfh9r9tw2UBD&cbrand=motorola&cbr=Chrome Mobile Webview&cbrver=158.0.8127.92&c=WEB_EMBEDDED_PLAYER&cver=2.20261207.00.00&cplayer=UNIPLAYER&cmodel=one 5g ace&cos=Android&cosver=11&cplatform=MOBILE&vps=<len:45>&cat=streaming,sabr&cmt=<len:37>&vfs=1.544:247:397::a:sms.2:CAEoAQ&view=1.544:363:216:2.5&bwm=1.544:1046:0.800&bwe=1.544:422120&bat=1.544:0.51:1&vis=1.544:0&conn=1.544:7&bh=1.544:0.000&qclc=ChB1SGZpb1pMVXUzeFRtb3Y4EAE"
+    },
+    {
+      "time": "19:30:03.100",
+      "category": "DOM",
+      "summary": "Structure \/index.php",
+      "details": "{\"reason\":\"page_finished\",\"path\":\"\/index.php\",\"cf\":false,\"forms\":[{\"action\":\"\/index.php\",\"method\":\"get\",\"input\":\"input#story\"},{\"action\":\"\",\"method\":\"post\",\"input\":\"input#login_name\"},{\"action\":\"\",\"method\":\"post\",\"input\":\"\"}],\"selects\":[{\"selector\":\"select#commu-rel-quality.commu-rel-input\",\"count\":7,\"sample\":[\"1080p\",\"720p\",\"4K UHD\",\"DVDRIP\"]},{\"selector\":\"select#commu-rel-size-unit.commu-rel-input\",\"count\":2,\"sample\":[\"MB\",\"GB\"]}],\"linksCount\":10,\"linksSample\":[{\"text\":\"Films avec VF\",\"href\":\"\/films\/vf\/\"},{\"text\":\"Avec VOSTFR\",\"href\":\"\/xfsearch\/version-film\/VOSTFR\/\"},{\"text\":\"Série avec VF\",\"href\":\"\/s-tv\/s-vf\/\"},{\"text\":\"Série VOSTFR\",\"href\":\"\/s-tv\/s-vostfr\/\"},{\"text\":\"VF+VOSTFR\",\"href\":\"\/index.php?do=xfsearch&xfname=version-film&xf=VF%2BVOSTFR\"}],\"iframes\":[{\"id\":\"trailer-iframe\",\"cls\":\"\",\"src\":\"https:\/\/host3.test\/embed\/jzwvBzTC_6c?autoplay=1&mute=1&loop=1&playlist=jzwvBzTC_6c&controls=0&showinfo=0&rel=0&iv_load_policy=3&modestbranding=1&fs=0&disab=\"},{\"id\":\"trailerCustom\",\"cls\":\"\",\"src\":\"\"},{\"id\":\"\",\"cls\":\"\",\"src\":\"\"}],\"jsVars\":[]}"
+    },
+    {
+      "time": "19:30:04.052",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host3.test\/embed\/jzwvBzTC_6c?autoplay=1&mute=1&loop=1&playlist=jzwvBzTC_6c&controls=0&showinfo=0&rel=0&iv_load_policy=3&modestbranding=1&fs=0&disablekb=1&cc_load_policy=0&hl=fr&origin=https:\/\/french-stream.net&start=10&end=300&enablejsapi=1"
+    },
+    {
+      "time": "19:30:04.423",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/s\/_\/ytembeds\/_\/js\/k=ytembeds.base.en_US.UQ4AJlXS6ek.2021.O\/ck=ytembeds.base.feXu08ifgw4.L.W.O\/am=AAAAAEAAADg\/d=1\/exm=base,r78Drb,root\/excm=base,root\/ed=1\/br=1\/rs=AGKMywGTzwvnUzfhjBvSpOUNGeCYXWv6vA\/m=Nuilue"
+    },
+    {
+      "time": "19:30:04.502",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/api\/stats\/playback?ns=yt&el=embedded&cpn=uHfioZLUu3xTmov8&ver=2&cmt=10.301&fmt=247&fs=0&rt=2.987&euri=https:\/\/french-stream.net\/&lact=3140&cl=1037727503&mos=1&volume=100&cbrand=motorola&cbr=Chrome Mobile Webview&cbrver=158.0.8127.92&c=WEB_EMBEDDED_PLAYER&cver=2.20261207.00.00&cplayer=UNIPLAYER&cmodel=one 5g ace&cos=Android&cosver=11&cplatform=MOBILE&autoplay=1&epm=1&delay=4&hl=fr_FR&cr=US&len=150.041&fexp=<len:524>&rtn=11&afmt=251&size=363:216:2.5&inview=0&muted=1&conn=7&cc=.fr&docid=jzwvBzTC_6c&ei=CoIZa6rMAeC-hcIP9-nhoA4&plid=AAZiNfh9r9tw2UBD&referrer=<len:253>&list=TLGGoGU3bJjg8xcwOTEyMjAyNg&of=mpisgMmJJ-HnKdsSiNYtzQ&vm=<len:214>"
+    },
+    {
+      "time": "19:30:04.595",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host3.test\/embed\/jzwvBzTC_6c?autoplay=1&mute=1&loop=1&playlist=jzwvBzTC_6c&controls=0&showinfo=0&rel=0&iv_load_policy=3&modestbranding=1&fs=0&disablekb=1&cc_load_policy=0&hl=fr&origin=https:\/\/french-stream.net&start=10&end=300&enablejsapi=1"
+    },
+    {
+      "time": "19:30:04.982",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/embed\/establish_zw"
+    },
+    {
+      "time": "19:30:06.466",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host3.test\/embed\/jzwvBzTC_6c?autoplay=1&mute=1&loop=1&playlist=jzwvBzTC_6c&controls=0&showinfo=0&rel=0&iv_load_policy=3&modestbranding=1&fs=0&disablekb=1&cc_load_policy=0&hl=fr&origin=https:\/\/french-stream.net&start=10&end=300&enablejsapi=1"
+    },
+    {
+      "time": "19:30:07.550",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/api\/stats\/atr?ns=yt&el=embedded&cpn=uHfioZLUu3xTmov8&ver=2&cmt=13.319&fmt=247&fs=0&rt=6&euri=https:\/\/french-stream.net\/&lact=6153&cl=1037727503&mos=1&volume=100&cbrand=motorola&cbr=Chrome Mobile Webview&cbrver=158.0.8127.92&c=WEB_EMBEDDED_PLAYER&cver=2.20261207.00.00&cplayer=UNIPLAYER&cmodel=one 5g ace&cos=Android&cosver=11&cplatform=MOBILE&autoplay=1&epm=1&delay=4&hl=fr_FR&cr=US&len=150.041&fexp=<len:524>&afmt=251&muted=1&conn=7&cc=.fr&docid=jzwvBzTC_6c&ei=CoIZa6rMAeC-hcIP9-nhoA4&plid=AAZiNfh9r9tw2UBD&vm=<len:214>"
+    },
+    {
+      "time": "19:30:08.090",
+      "category": "CLICK",
+      "summary": "Clic button.play-button",
+      "details": "\/index.php"
+    },
+    {
+      "time": "19:30:08.103",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/api\/stats\/qoe?fmt=247&afmt=251&cpn=uHfioZLUu3xTmov8&el=embedded&ns=yt&fexp=<len:524>&cl=1037727503&seq=2&docid=jzwvBzTC_6c&ei=CoIZa6rMAeC-hcIP9-nhoA4&event=streamingstats&plid=AAZiNfh9r9tw2UBD&cbrand=motorola&cbr=Chrome Mobile Webview&cbrver=158.0.8127.92&c=WEB_EMBEDDED_PLAYER&cver=2.20261207.00.00&cplayer=UNIPLAYER&cmodel=one 5g ace&cos=Android&cosver=11&cplatform=MOBILE&cfs=1.572:.fr:::s&afs=<len:52>&cmt=<len:51>&vps=2.648:B,2.656:PL,6.592:N&bh=2.656:16.291,6.592:16.224&user_intent=0.031&bwm=6.592:2349980:1.436&bwe=6.592:291653&bat=6.592:0.51:1&df=6.592:20&qclc=ChB1SGZpb1pMVXUzeFRtb3Y4EAI"
+    },
+    {
+      "time": "19:30:08.121",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host3.test\/api\/stats\/watchtime?ns=yt&el=embedded&cpn=uHfioZLUu3xTmov8&ver=2&cmt=13.911&fmt=247&fs=0&rt=6.602&euri=https:\/\/french-stream.net\/&lact=6754&cl=1037727503&state=paused&volume=100&cbrand=motorola&cbr=Chrome Mobile Webview&cbrver=158.0.8127.92&c=WEB_EMBEDDED_PLAYER&cver=2.20261207.00.00&cplayer=UNIPLAYER&cmodel=one 5g ace&cos=Android&cosver=11&cplatform=MOBILE&autoplay=1&final=1&delay=4&hl=fr_FR&cr=US&len=150.041&afmt=251&idpj=-2&ldpj=-28&rti=11&size=363:216:2.5&inview=0&st=10.301&et=13.911&muted=1&conn=7&cc=.fr&docid=jzwvBzTC_6c&ei=CoIZa6rMAeC-hcIP9-nhoA4&plid=AAZiNfh9r9tw2UBD&referrer=<len:253>&list=TLGGoGU3bJjg8xcwOTEyMjAyNg&of=mpisgMmJJ-HnKdsSiNYtzQ&vm=<len:214>"
+    },
+    {
+      "time": "19:30:08.189",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:09.327",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/hists\/js\/?action_name=&idsite=2&rec=1&r=930059&h=19&m=30&s=9&url=<len:52>&urlref=https:\/\/french-stream.net\/&_id=539e634d55aaab7f&_idn=1&send_image=0&_refts=1796833809&_ref=https:\/\/french-stream.net\/&cookie=1&res=432x960&pv_id=WlwETQ&pf_net=0&pf_srv=303&pf_tfr=42&uadata=<len:89>"
+    },
+    {
+      "time": "19:30:09.966",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host1.test\/dl?op=view&file_code=d13i9wuzupww&hash=<len:57>&embed=1&adb=1"
+    },
+    {
+      "time": "19:30:10.143",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:12.224",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:14.051",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:16.068",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:18.160",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:20.272",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:22.359",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:24.456",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:26.259",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:28.317",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:30.417",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:32.510",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:34.625",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:36.705",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:38.477",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (532p)",
+      "details": "https:\/\/host1.test\/hls2\/07\/00066\/,d13i9wuzupww_n,d13i9wuzupww_h,.urlset\/index-f2-v1-a2.m3u8?t=<len:43>&s=1796833808&e=14400&f=333527&i=0.0&sp=0&fr=d13i9wuzupww"
+    },
+    {
+      "time": "19:30:38.842",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host1.test\/embed-d13i9wuzupww.html?autoplay=1"
+    },
+    {
+      "time": "19:30:40.099",
+      "category": "CLICK",
+      "summary": "Clic button.player-option \"UQLOAD\"",
+      "details": "\/index.php"
+    },
+    {
+      "time": "19:30:40.144",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (360p)",
+      "details": "https:\/\/host1.test\/hls2\/07\/00066\/,d13i9wuzupww_n,d13i9wuzupww_h,.urlset\/index-f1-v1-a2.m3u8?t=<len:43>&s=1796833808&e=14400&f=333527&i=0.0&sp=0&fr=d13i9wuzupww"
+    },
+    {
+      "time": "19:30:40.204",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:164>&autoplay=1"
+    },
+    {
+      "time": "19:30:42.000",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/c3w5n\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:30:44.477",
+      "category": "CLICK",
+      "summary": "Clic button.player-option.active \"UQLOAD VOSTFR FRENCH TRUEFRENCH\"",
+      "details": "\/index.php"
+    },
+    {
+      "time": "19:30:44.570",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:164>&autoplay=1"
+    },
+    {
+      "time": "19:30:45.034",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/t7gz5\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:30:46.472",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/t7gz5\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:30:48.690",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/t7gz5\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:30:50.864",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/t7gz5\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:30:53.309",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/t7gz5\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:30:53.599",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:164>&autoplay=1"
+    },
+    {
+      "time": "19:30:54.145",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/embed7-uqload.test\/embed-71y90y25hplf.html"
+    },
+    {
+      "time": "19:30:56.437",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/ajax\/libs\/jquery\/3.7.1\/jquery.min.js?uq=1796833856432"
+    },
+    {
+      "time": "19:30:57.210",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/embed7-uqload.test\/embed-71y90y25hplf.html"
+    },
+    {
+      "time": "19:30:59.213",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/embed7-uqload.test\/embed-71y90y25hplf.html"
+    },
+    {
+      "time": "19:30:59.942",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (800p)",
+      "details": "https:\/\/embed7-uqload.test\/hls2\/02\/05842\/71y90y25hplf_h\/index-v1-a1.m3u8?t=<len:43>&s=1796833855&e=14400&v=5018236&i=102.68&sp=0"
+    },
+    {
+      "time": "19:31:00.244",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (Auto)",
+      "details": "https:\/\/embed7-uqload.test\/hls2\/02\/05842\/71y90y25hplf_n\/index-v1-a1.m3u8?t=<len:43>&s=1796833855&e=14400&v=5018236&i=102.68&sp=0"
+    },
+    {
+      "time": "19:31:01.317",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/embed7-uqload.test\/embed-71y90y25hplf.html"
+    },
+    {
+      "time": "19:31:01.752",
+      "category": "SNIFF",
+      "summary": "Flux MP4 capturé (Auto)",
+      "details": "https:\/\/host8.test\/r-NoPo-wU_8CcDWDV5fv8Q==,1796833920\/videos\/e\/d\/573c528c93d7fc50cb02a50ccc3cc8eb33c50a\/570x470.mp4"
+    },
+    {
+      "time": "19:31:01.950",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (Auto)",
+      "details": "https:\/\/embed7-uqload.test\/hls2\/02\/05842\/71y90y25hplf_l\/index-v1-a1.m3u8?t=<len:43>&s=1796833855&e=14400&v=5018236&i=102.68&sp=0"
+    },
+    {
+      "time": "19:31:02.117",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host8.test\/api\/v1\/p\/p.gif?p=<len:1540>&s=<len:74>"
+    },
+    {
+      "time": "19:31:02.118",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host8.test\/api\/v1\/p\/p.gif?p=<len:1540>&r=1&s=<len:74>&w=t"
+    },
+    {
+      "time": "19:31:02.395",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (720p)",
+      "details": "https:\/\/embed7-uqload.test\/hls2\/02\/05842\/71y90y25hplf_n\/index-v1-a1.m3u8?t=<len:43>&s=1796833855&e=14400&v=5018236&i=102.68&sp=0"
+    },
+    {
+      "time": "19:31:02.403",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed7-uqload.test\/embed-71y90y25hplf.html"
+    },
+    {
+      "time": "19:31:04.489",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed7-uqload.test\/embed-71y90y25hplf.html"
+    },
+    {
+      "time": "19:31:05.217",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (360p)",
+      "details": "https:\/\/embed7-uqload.test\/hls2\/02\/05842\/71y90y25hplf_l\/index-v1-a1.m3u8?t=<len:43>&s=1796833855&e=14400&v=5018236&i=102.68&sp=0"
+    },
+    {
+      "time": "19:31:06.572",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed7-uqload.test\/embed-71y90y25hplf.html"
+    },
+    {
+      "time": "19:31:08.332",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/embed7-uqload.test\/embed-71y90y25hplf.html"
+    },
+    {
+      "time": "19:31:10.419",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/embed7-uqload.test\/embed-71y90y25hplf.html"
+    },
+    {
+      "time": "19:31:11.250",
+      "category": "CLICK",
+      "summary": "Clic button.player-option \"DOOD\"",
+      "details": "\/index.php"
+    },
+    {
+      "time": "19:31:11.303",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:192>&autoplay=1"
+    },
+    {
+      "time": "19:31:11.757",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/t70xp\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:12.832",
+      "category": "CLICK",
+      "summary": "Clic button.player-option.active \"DOOD VOSTFR FRENCH TRUEFRENCH\"",
+      "details": "\/index.php"
+    },
+    {
+      "time": "19:31:12.899",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:192>&autoplay=1"
+    },
+    {
+      "time": "19:31:13.302",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/s29hr\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:14.202",
+      "category": "CLICK",
+      "summary": "Clic button.player-option.active \"DOOD\"",
+      "details": "\/index.php"
+    },
+    {
+      "time": "19:31:14.274",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:192>&autoplay=1"
+    },
+    {
+      "time": "19:31:14.817",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/c9gso\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:15.599",
+      "category": "CLICK",
+      "summary": "Clic button.player-option.active \"DOOD VOSTFR FRENCH TRUEFRENCH\"",
+      "details": "\/index.php"
+    },
+    {
+      "time": "19:31:15.666",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:192>&autoplay=1"
+    },
+    {
+      "time": "19:31:16.061",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/9fabu\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:17.133",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/9fabu\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:20.007",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/9fabu\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:22.755",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/9fabu\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:24.477",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:192>&autoplay=1"
+    },
+    {
+      "time": "19:31:25.015",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/embed9-okru.test\/tokyo_go.php?id=pl8b69eaEgoQIuzDd7Xn1"
+    },
+    {
+      "time": "19:31:28.184",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/ajax\/libs\/jquery\/3.5.1\/jquery.min.js"
+    },
+    {
+      "time": "19:31:28.185",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/ajax\/libs\/jquery-cookie\/1.4.1\/jquery.cookie.min.js"
+    },
+    {
+      "time": "19:31:28.187",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/embed10-dood.test\/ajax\/libs\/react-dom\/19.1.1\/cjs\/react-dom.get.min.js"
+    },
+    {
+      "time": "19:31:28.961",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/ajax\/libs\/video.js\/7.21.5\/video.min.js"
+    },
+    {
+      "time": "19:31:28.961",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/ajax\/libs\/videojs-hotkeys\/0.2.28\/videojs.hotkeys.min.js"
+    },
+    {
+      "time": "19:31:28.962",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/embed10-dood.test\/js\/embed3.js"
+    },
+    {
+      "time": "19:31:29.611",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/jt91p\/0x4AAAAAACG1WpknuMcKANY-\/auto\/fbE\/new\/invisible?lang=auto"
+    },
+    {
+      "time": "19:31:30.453",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "data:text\/html;charset=utf-8;base64,PGltZyBzcmM9Imh0dHBzOi8vc2M1ODRpby5jbG91ZGF0YWNkbi5jb20vZmF2aWNvbi5pY28\/aSI+PC9pbWc+"
+    },
+    {
+      "time": "19:31:30.598",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host11.test\/e\/742sp2dy3yhk"
+    },
+    {
+      "time": "19:31:32.902",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host11.test\/blocked"
+    },
+    {
+      "time": "19:31:32.913",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host11.test\/e\/742sp2dy3yhk"
+    },
+    {
+      "time": "19:31:33.389",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/ajax\/libs\/jquery\/3.4.1\/jquery.min.js"
+    },
+    {
+      "time": "19:31:34.810",
+      "category": "SNIFF",
+      "summary": "Flux MP4 capturé (Auto)",
+      "details": "https:\/\/host12.test\/u5kj6yaaqpp3sdgge4il6pcedojsljtt7lbotwtxfnbxhrtutfmhu5szhefa\/owjj078ds3~yQFeF3m0qx?token=<len:24>&expiry=1796833890444"
+    },
+    {
+      "time": "19:31:36.382",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host13.test\/view\/17\/58.html"
+    },
+    {
+      "time": "19:31:36.485",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-text)",
+      "details": "https:\/\/host14.test\/tag.min.js?jsr=1"
+    },
+    {
+      "time": "19:31:39.226",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-text)",
+      "details": "https:\/\/host14.test\/tag.min.js?jsr=1"
+    },
+    {
+      "time": "19:31:39.991",
+      "category": "CLICK",
+      "summary": "Clic button.player-option \"VOE\"",
+      "details": "\/index.php"
+    },
+    {
+      "time": "19:31:40.020",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:190>&autoplay=1"
+    },
+    {
+      "time": "19:31:40.476",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/2zcai\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:41.787",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/2zcai\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:42.303",
+      "category": "CLICK",
+      "summary": "Clic button.player-option.active \"VOE VOSTFR FRENCH TRUEFRENCH\"",
+      "details": "\/index.php"
+    },
+    {
+      "time": "19:31:42.407",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:190>&autoplay=1"
+    },
+    {
+      "time": "19:31:42.825",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/5bk1e\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:44.024",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/5bk1e\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:46.351",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/5bk1e\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:48.679",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/5bk1e\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:31:50.421",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:190>&autoplay=1"
+    },
+    {
+      "time": "19:31:51.017",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/embed9-okru.test\/osaka_go.php?id=DGFEudHlNfxRAjIyitPk8"
+    },
+    {
+      "time": "19:31:58.897",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host15.test\/e\/bezjfsjiqg6i"
+    },
+    {
+      "time": "19:32:00.226",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/ajax\/libs\/jquery\/3.7.1\/jquery.min.js"
+    },
+    {
+      "time": "19:32:00.991",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/ajax\/libs\/bootstrap\/5.3.3\/js\/bootstrap.bundle.min.js"
+    },
+    {
+      "time": "19:32:01.902",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/ajax\/libs\/vanilla-lazyload\/10.17.0\/lazyload.min.js"
+    },
+    {
+      "time": "19:32:03.345",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host15.test\/e\/bezjfsjiqg6i"
+    },
+    {
+      "time": "19:32:05.299",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host16.test\/utils\/xapi\/multi-sync.html?p=19564_2&endpoint=us-east&gdpr=0"
+    },
+    {
+      "time": "19:32:05.309",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host17.test\/?gdpr=0&gdpr_consent=null&us_privacy=null&r=<len:153>"
+    },
+    {
+      "time": "19:32:05.316",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host18.test\/AdServer\/js\/user_sync.html?p=156592&predirect=<len:146>&gdpr=0"
+    },
+    {
+      "time": "19:32:05.317",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host19.test\/api\/sync?callerId=6&nwid=3630&gdpr=0&gdpr_consent=null&url=<len:118>"
+    },
+    {
+      "time": "19:32:05.328",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host20.test\/sync-iframe?gdpr=0&gdpr_consent=null&redirect=<len:126>"
+    },
+    {
+      "time": "19:32:05.342",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host21.test\/getuid\/12991?gdpr=0&gdpr_consent=null&us_privacy=null&r=<len:145>"
+    },
+    {
+      "time": "19:32:05.351",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host22.test\/api\/1.0\/id5-api.js"
+    },
+    {
+      "time": "19:32:05.445",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host15.test\/e\/bezjfsjiqg6i"
+    },
+    {
+      "time": "19:32:07.259",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (720p)",
+      "details": "https:\/\/host23.test\/engine\/hls2\/01\/18445\/j5jl6uvbj0pi_,n,.urlset\/index-v1-a1.m3u8?t=<len:43>&s=1796833920&e=14400&f=95192661&node=<len:44>&i=0.1&sp=2500&asn=37037&q=n&rq=<len:40>"
+    },
+    {
+      "time": "19:32:07.552",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host15.test\/e\/bezjfsjiqg6i"
+    },
+    {
+      "time": "19:32:08.253",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host15.test\/e\/bezjfsjiqg6i"
+    },
+    {
+      "time": "19:32:08.381",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (Auto)",
+      "details": "https:\/\/host23.test\/engine\/hls2\/01\/18445\/j5jl6uvbj0pi_,n,.urlset\/index-v1-a1.m3u8?t=<len:43>&s=1796833920&e=14400&f=95192661&node=<len:44>&i=0.1&sp=2500&asn=37037&q=n&rq=<len:40>"
+    },
+    {
+      "time": "19:32:09.291",
+      "category": "CLICK",
+      "summary": "Clic button.player-option \"FILMOON\"",
+      "details": "\/index.php"
+    },
+    {
+      "time": "19:32:09.357",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:204>&autoplay=1"
+    },
+    {
+      "time": "19:32:09.750",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/fzlzw\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:32:11.124",
+      "category": "CLICK",
+      "summary": "Clic button.player-option.active \"FILMOON VOSTFR FRENCH TRUEFRENCH\"",
+      "details": "\/index.php"
+    },
+    {
+      "time": "19:32:11.215",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:204>&autoplay=1"
+    },
+    {
+      "time": "19:32:11.623",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/aljpy\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:32:12.841",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/aljpy\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:32:16.182",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/aljpy\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:32:18.697",
+      "category": "IFRAME",
+      "summary": "Lecteur cloudflare (cf-url)",
+      "details": "https:\/\/host6.test\/cdn-cgi\/challenge-platform\/h\/g\/turnstile\/f\/av0\/rch\/aljpy\/0x4AAAAAADLzPfhrskE8NTeh\/dark\/fbE\/new\/normal?lang=auto"
+    },
+    {
+      "time": "19:32:19.380",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/protect\/embed.php?t=<len:204>&autoplay=1"
+    },
+    {
+      "time": "19:32:20.050",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/embed9-okru.test\/grandline_go.php?id=nzPTik3gpGoVdfSLWHyrb"
+    },
+    {
+      "time": "19:32:21.264",
+      "category": "ERROR",
+      "summary": "HTTP 410 (iframe lecteur)",
+      "details": "https:\/\/embed9-okru.test\/grandline_go.php?id=nzPTik3gpGoVdfSLWHyrb"
+    }
+  ]
+}

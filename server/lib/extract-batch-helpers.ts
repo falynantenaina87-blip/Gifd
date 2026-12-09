@@ -39,6 +39,9 @@ export function formatZeroLecteurDiagnostics(result: ExtractionResult, index: nu
     `  Playwright: triggered=${Boolean(diag?.playwrightTriggered)} | skipReason=${diag?.playwrightSkipReason ?? 'aucune'}`,
     `  Playwright capturedRequests (${diag?.capturedRequests.length ?? 0}): ${(diag?.capturedRequests ?? []).join(' | ') || 'aucune'}`,
   ];
+  if (diag?.playerButtonsSample && diag.playerButtonsSample.length > 0) {
+    lines.push(`  ButtonsSample: ${diag.playerButtonsSample.join(' | ')}`);
+  }
   if (result.warnings.length > 0) {
     lines.push(`  Warnings: ${result.warnings.join(' | ')}`);
   }
