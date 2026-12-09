@@ -223,62 +223,9 @@ async function runExtractionBatch(): Promise<void> {
     `[Extract] Démarrage — batchLimit=${config.batchLimit}, maxMinutes=${config.maxDurationMinutes}, concurrency=${config.concurrency}, playwrightFallback=${config.playwrightFallback}, moviesOnly=${config.moviesOnly}, shard=${config.shardIndex}/${config.shardTotal}`,
   );
 
-  const fetchWindowLimit =
-    config.shardTotal > 1
-      ? Math.min(config.batchLimit * config.shardTotal, 20000)
-      : config.batchLimit;
-
-  // Récupérer d'abord les URLs 'pending', puis compléter avec 'error' (< 3 tentatives)
-  const { data: pendingRows, error: pendingErr } = await supabase
-    .from('sitemap_entries')
-    .select('url, lastmod, attempts')
-    .eq('status', 'pending')
-    .order('lastmod', { ascending: false, nullsFirst: false })
-    .limit(fetchWindowLimit);
-
-  if (pendingErr) {
-    throw new Error(`Erreur requête sitemap_entries (pending) : ${pendingErr.message}`);
-  }
-
-  const rawQueue: PendingEntry[] = [...(pendingRows ?? [])];
-
-  if (rawQueue.length < fetchWindowLimit) {
-    const remaining = fetchWindowLimit - rawQueue.length;
-    const { data: retryRows, error: retryErr } = await supabase
-      .from('sitemap_entries')
-      .select('url, lastmod, attempts')
-      .eq('status', 'error')
-      .lt('attempts', 3)
-      .order('lastmod', { ascending: false, nullsFirst: false })
-      .limit(remaining);
-
-    if (retryErr) {
-      throw new Error(`Erreur requête sitemap_entries (retry) : ${retryErr.message}`);
-    }
-    rawQueue.push(...(retryRows ?? []));
-  }
-
-  const queue = selectShardEntries(rawQueue, config.shardIndex, config.shardTotal, config.batchLimit);
-
-  if (queue.length === 0) {
-    console.log('[Extract] Aucune URL pending ou éligible au retry pour ce shard. Fin.');
-    return;
-  }
-
-  console.log(`[Extract] ${queue.length} URL(s) à traiter.`);
-
   const pwPool = config.playwrightFallback
     ? new PlaywrightPool(Math.min(config.concurrency, 6))
     : undefined;
-  let cursor = 0;
-  let consecutiveBlocks = 0;
-  let circuitBroken = false;
-  let timeLimitReached = false;
-
-  const pendingOutcomes: ProcessedOutcome[] = [];
-  let flushInProgress = Promise.resolve();
-  let inFlightFlushes = 0;
-  const diagState = { zeroLecteurLogged: 0 };
 
   const totals = {
     processed: 0,
@@ -289,126 +236,173 @@ async function runExtractionBatch(): Promise<void> {
     episodesAdded: 0,
   };
 
-  const enqueueFlush = (force = false) => {
-    if (!force && pendingOutcomes.length < 50) return;
-    if (pendingOutcomes.length === 0) return;
-    const chunk = pendingOutcomes.splice(0, 50);
-    inFlightFlushes += 1;
-    flushInProgress = flushInProgress.then(async () => {
-      try {
-        const stats = await flushResultsBatch(supabase, chunk, config.moviesOnly, diagState);
-        totals.done += stats.done;
-        totals.skipped += stats.skipped;
-        totals.error += stats.error;
-        totals.lecteursSaved += stats.lecteursSaved;
-        totals.episodesAdded += stats.episodesAdded;
-        console.log(
-          `[Extract] Lot enregistré (+${chunk.length}) | done=${totals.done}, skipped=${totals.skipped}, error=${totals.error}, lecteurs=${totals.lecteursSaved}, urls_decouvertes=${totals.episodesAdded}`,
-        );
-      } finally {
-        inFlightFlushes -= 1;
-      }
-    });
-  };
+  const diagState = { zeroLecteurLogged: 0 };
+  let timeLimitReached = false;
 
-  const workerLoop = async () => {
-    while (true) {
-      if (circuitBroken) break;
-      if (Date.now() >= deadlineMs) {
-        timeLimitReached = true;
+  try {
+    while (Date.now() < deadlineMs && totals.processed < config.batchLimit) {
+      const remainingForBatch = config.batchLimit - totals.processed;
+      const fetchWindowLimit = Math.min(1000, remainingForBatch);
+
+      // Récupérer d'abord les URLs 'pending', puis compléter avec 'error' (< 3 tentatives)
+      const { data: pendingRows, error: pendingErr } = await supabase
+        .from('sitemap_entries')
+        .select('url, lastmod, attempts')
+        .eq('status', 'pending')
+        .order('lastmod', { ascending: false, nullsFirst: false })
+        .limit(fetchWindowLimit);
+
+      if (pendingErr) {
+        throw new Error(`Erreur requête sitemap_entries (pending) : ${pendingErr.message}`);
+      }
+
+      const rawQueue: PendingEntry[] = [...(pendingRows ?? [])];
+
+      if (rawQueue.length < fetchWindowLimit) {
+        const remaining = fetchWindowLimit - rawQueue.length;
+        const { data: retryRows, error: retryErr } = await supabase
+          .from('sitemap_entries')
+          .select('url, lastmod, attempts')
+          .eq('status', 'error')
+          .lt('attempts', 3)
+          .order('lastmod', { ascending: false, nullsFirst: false })
+          .limit(remaining);
+
+        if (retryErr) {
+          throw new Error(`Erreur requête sitemap_entries (retry) : ${retryErr.message}`);
+        }
+        rawQueue.push(...(retryRows ?? []));
+      }
+
+      const queue = selectShardEntries(rawQueue, config.shardIndex, config.shardTotal, fetchWindowLimit);
+
+      if (queue.length === 0) {
+        console.log('[Extract] Plus aucune URL pending ou éligible au retry. Catalogue à jour !');
         break;
       }
 
-      const idx = cursor;
-      cursor += 1;
-      if (idx >= queue.length) break;
+      console.log(
+        `[Extract] Lot de ${queue.length} URL(s) récupéré (progression globale: ${totals.processed}/${config.batchLimit}).`,
+      );
 
-      const entry = queue[idx];
-      if (config.moviesOnly && isSeriesOrAnimeUrl(entry.url)) {
-        totals.processed += 1;
-        pendingOutcomes.push({
-          entry,
-          result: {
-            url: entry.url,
-            pageKind: 'ignored',
-            levelUsed: 'none',
-            httpStatus: null,
-            blockedReason: null,
-            film: null,
-            lecteurs: [],
-            discoveredEpisodes: [],
-            discoveredMovies: [],
-            hints: { tmdb_id: null, pid: null, tid: null, type: null, nonce: null, playerButtonsCount: 0 },
-            apiCalls: [],
-            warnings: ['Exclu par le mode MOVIES_ONLY'],
-            durationMs: 0,
-          },
+      let cursor = 0;
+      let consecutiveBlocks = 0;
+      const pendingOutcomes: ProcessedOutcome[] = [];
+      let flushInProgress = Promise.resolve();
+      let inFlightFlushes = 0;
+
+      const enqueueFlush = (force = false) => {
+        if (!force && pendingOutcomes.length < 50) return;
+        if (pendingOutcomes.length === 0) return;
+        const chunk = pendingOutcomes.splice(0, 50);
+        inFlightFlushes += 1;
+        flushInProgress = flushInProgress.then(async () => {
+          try {
+            const stats = await flushResultsBatch(supabase, chunk, config.moviesOnly, diagState);
+            totals.done += stats.done;
+            totals.skipped += stats.skipped;
+            totals.error += stats.error;
+            totals.lecteursSaved += stats.lecteursSaved;
+            totals.episodesAdded += stats.episodesAdded;
+            console.log(
+              `[Extract] Lot enregistré (+${chunk.length}) | done=${totals.done}, skipped=${totals.skipped}, error=${totals.error}, lecteurs=${totals.lecteursSaved}, urls_decouvertes=${totals.episodesAdded}`,
+            );
+          } finally {
+            inFlightFlushes -= 1;
+          }
         });
-        if (pendingOutcomes.length >= 50) {
-          enqueueFlush(false);
-          if (inFlightFlushes >= 3) {
-            await flushInProgress;
+      };
+
+      const workerLoop = async () => {
+        while (true) {
+          if (Date.now() >= deadlineMs) {
+            timeLimitReached = true;
+            break;
+          }
+
+          const idx = cursor;
+          cursor += 1;
+          if (idx >= queue.length) break;
+
+          const entry = queue[idx];
+          if (config.moviesOnly && isSeriesOrAnimeUrl(entry.url)) {
+            totals.processed += 1;
+            pendingOutcomes.push({
+              entry,
+              result: {
+                url: entry.url,
+                pageKind: 'ignored',
+                levelUsed: 'none',
+                httpStatus: null,
+                blockedReason: null,
+                film: null,
+                lecteurs: [],
+                discoveredEpisodes: [],
+                discoveredMovies: [],
+                hints: { tmdb_id: null, pid: null, tid: null, type: null, nonce: null, playerButtonsCount: 0 },
+                apiCalls: [],
+                warnings: ['Exclu par le mode MOVIES_ONLY'],
+                durationMs: 0,
+              },
+            });
+            if (pendingOutcomes.length >= 50) {
+              enqueueFlush(false);
+              if (inFlightFlushes >= 3) {
+                await flushInProgress;
+              }
+            }
+            continue;
+          }
+
+          const result = await extractMediaPage(entry.url, {
+            lastmod: entry.lastmod,
+            playwrightFallback: config.playwrightFallback,
+            playwrightPool: pwPool,
+          });
+
+          totals.processed += 1;
+
+          const isFatalPageBlock =
+            result.httpStatus === 403 ||
+            result.httpStatus === 429 ||
+            result.httpStatus === 503 ||
+            (result.blockedReason === 'cloudflare' && (result.httpStatus === null || result.httpStatus !== 200));
+
+          if (isFatalPageBlock) {
+            consecutiveBlocks += 1;
+            if (consecutiveBlocks >= 12) {
+              console.warn(
+                `[Extract] Ralentissement Cloudflare/429 détecté (${consecutiveBlocks} blocages consécutifs). Pause de courtoisie de 15s pour laisser le site respirer...`,
+              );
+              await new Promise((resolve) => setTimeout(resolve, 15000));
+              consecutiveBlocks = 0;
+            }
+          } else {
+            consecutiveBlocks = 0;
+          }
+
+          pendingOutcomes.push({ entry, result });
+          if (pendingOutcomes.length >= 50) {
+            enqueueFlush(false);
+            if (inFlightFlushes >= 3) {
+              await flushInProgress;
+            }
           }
         }
-        continue;
+      };
+
+      const workers = Array.from({ length: Math.min(config.concurrency, queue.length) }, () => workerLoop());
+      await Promise.all(workers);
+
+      while (pendingOutcomes.length > 0) {
+        enqueueFlush(true);
       }
+      await flushInProgress;
 
-      const result = await extractMediaPage(entry.url, {
-        lastmod: entry.lastmod,
-        playwrightFallback: config.playwrightFallback,
-        playwrightPool: pwPool,
-      });
-
-      totals.processed += 1;
-
-      const isFatalPageBlock =
-        result.httpStatus === 403 ||
-        result.httpStatus === 429 ||
-        result.httpStatus === 503 ||
-        (result.blockedReason === 'cloudflare' && (result.httpStatus === null || result.httpStatus !== 200));
-
-      if (isFatalPageBlock) {
-        consecutiveBlocks += 1;
-        if (consecutiveBlocks >= 12) {
-          console.warn(
-            `[Extract] Ralentissement Cloudflare/429 détecté (${consecutiveBlocks} blocages consécutifs). Pause de courtoisie de 15s pour laisser le site respirer...`,
-          );
-          await new Promise((resolve) => setTimeout(resolve, 15000));
-          consecutiveBlocks = 0;
-        }
-      } else {
-        consecutiveBlocks = 0;
+      if (timeLimitReached) {
+        console.log(`[Extract] Arrêt propre à la limite temporelle (${config.maxDurationMinutes} min).`);
+        break;
       }
-
-      pendingOutcomes.push({ entry, result });
-      // Double-buffering : les workers continuent pendant les écritures Supabase (< 3 flushes en file)
-      if (pendingOutcomes.length >= 50) {
-        enqueueFlush(false);
-        if (inFlightFlushes >= 3) {
-          await flushInProgress;
-        }
-      }
-    }
-  };
-
-  try {
-    const workers = Array.from({ length: Math.min(config.concurrency, queue.length) }, () => workerLoop());
-    await Promise.all(workers);
-
-    while (pendingOutcomes.length > 0) {
-      enqueueFlush(true);
-    }
-    await flushInProgress;
-
-    if (circuitBroken) {
-      await sendAlertWebhook('Coupe-circuit anti-blocage déclenché', {
-        Raison: 'Plus de 10 erreurs 403 / 429 / Cloudflare consécutives',
-        Traitees: totals.processed,
-        Enregistrees: totals.done,
-        Erreurs: totals.error,
-      });
-    } else if (timeLimitReached) {
-      console.log(`[Extract] Arrêt propre à la limite temporelle (${config.maxDurationMinutes} min).`);
     }
 
     const elapsedSec = Math.round((Date.now() - startTime) / 1000);
