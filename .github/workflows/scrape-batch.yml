@@ -53,7 +53,7 @@ jobs:
           fi
 
       - name: Mettre en cache les navigateurs Playwright
-        if: ${{ (github.event.inputs.playwright_fallback || 'true') == 'true' }}
+        if: ${{ (inputs.playwright_fallback || 'true') == 'true' }}
         id: playwright-cache
         uses: actions/cache@v4
         with:
@@ -61,8 +61,8 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('package.json') }}
 
       - name: Installer Chromium Playwright et dépendances système
-        if: ${{ (github.event.inputs.playwright_fallback || 'true') == 'true' }}
-        run: npx playwright install chromium --with-deps
+        if: ${{ (inputs.playwright_fallback || 'true') == 'true' }}
+        run: npx --no-install playwright install chromium --with-deps
 
       - name: Exécuter l'extraction incrémentale
         env:
@@ -72,8 +72,8 @@ jobs:
           SOURCE_COOKIE: ${{ secrets.SOURCE_COOKIE }}
           SOURCE_USER_AGENT: ${{ secrets.SOURCE_USER_AGENT }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
-          BATCH_LIMIT: ${{ github.event.inputs.batch_limit || '1500' }}
-          MAX_DURATION_MINUTES: ${{ github.event.inputs.max_minutes || '40' }}
-          CONCURRENCY: ${{ github.event.inputs.concurrency || '20' }}
-          PLAYWRIGHT_FALLBACK: ${{ github.event.inputs.playwright_fallback || 'true' }}
+          BATCH_LIMIT: ${{ inputs.batch_limit || '1500' }}
+          MAX_DURATION_MINUTES: ${{ inputs.max_minutes || '40' }}
+          CONCURRENCY: ${{ inputs.concurrency || '20' }}
+          PLAYWRIGHT_FALLBACK: ${{ inputs.playwright_fallback || 'true' }}
         run: npm run worker:extract

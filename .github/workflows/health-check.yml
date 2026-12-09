@@ -41,5 +41,5 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SOURCE_USER_AGENT: ${{ secrets.SOURCE_USER_AGENT }}
-          HEALTH_BATCH_LIMIT: ${{ github.event.inputs.batch_limit || '500' }}
+          HEALTH_BATCH_LIMIT: ${{ inputs.batch_limit || '500' }}
         run: npm run worker:health

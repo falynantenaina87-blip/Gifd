@@ -34,6 +34,19 @@ async function fetchXmlStream(url: string, cookie: string, userAgent: string): P
   return res;
 }
 
+function getXmlStreamFromResponse(url: string, res: Response): ReadableStream<Uint8Array> | null {
+  if (!res.body) return null;
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const isRawGzip =
+    (url.toLowerCase().endsWith('.gz') || contentType.includes('application/x-gzip') || contentType.includes('application/gzip')) &&
+    !res.headers.get('content-encoding');
+
+  if (isRawGzip && typeof DecompressionStream !== 'undefined') {
+    return res.body.pipeThrough(new DecompressionStream('gzip'));
+  }
+  return res.body;
+}
+
 async function runSitemapDiscovery(): Promise<void> {
   const rawBaseUrl = (getCliArg('base-url') || process.env.SOURCE_BASE_URL || '').trim();
   if (!rawBaseUrl) {
@@ -60,12 +73,13 @@ async function runSitemapDiscovery(): Promise<void> {
     }
   }
 
-  if (!rootResponse || !rootResponse.body) {
+  const rootBody = rootResponse ? getXmlStreamFromResponse(rootSitemapUrl, rootResponse) : null;
+  if (!rootResponse || !rootBody) {
     throw new Error(`Aucun sitemap valide trouvé sur ${origin} (${candidateIndexPaths.join(', ')})`);
   }
 
   console.log(`[Sitemap] Sitemap racine détecté : ${rootSitemapUrl}`);
-  const rootParsed = await parseSitemapStream(rootResponse.body);
+  const rootParsed = await parseSitemapStream(rootBody);
 
   const childSitemaps: string[] = [];
   const directItems: Array<{ loc: string; lastmod: string | null }> = [];
@@ -109,13 +123,14 @@ async function runSitemapDiscovery(): Promise<void> {
   for (const childUrl of childSitemaps) {
     console.log(`[Sitemap] Streaming de : ${childUrl}`);
     const childRes = await fetchXmlStream(childUrl, cookie, userAgent);
-    if (!childRes || !childRes.body) {
+    const childBody = childRes ? getXmlStreamFromResponse(childUrl, childRes) : null;
+    if (!childRes || !childBody) {
       console.warn(`[Sitemap] Impossible de lire ${childUrl}, ignoré.`);
       continue;
     }
 
     let buffer: Array<{ loc: string; lastmod: string | null }> = [];
-    await parseSitemapStream(childRes.body, async (item, kind) => {
+    await parseSitemapStream(childBody, async (item, kind) => {
       if (kind !== 'urlset') return;
       if (isEditorialOrIgnoredUrl(item.loc)) return;
 

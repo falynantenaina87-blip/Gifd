@@ -40,7 +40,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          SOURCE_BASE_URL: ${{ github.event.inputs.base_url != '' && github.event.inputs.base_url || secrets.SOURCE_BASE_URL }}
+          SOURCE_BASE_URL: ${{ inputs.base_url || secrets.SOURCE_BASE_URL }}
           SOURCE_COOKIE: ${{ secrets.SOURCE_COOKIE }}
           SOURCE_USER_AGENT: ${{ secrets.SOURCE_USER_AGENT }}
         run: npm run worker:sitemap

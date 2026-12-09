@@ -307,6 +307,18 @@ export function parseHtmlPage(
 
   const slug = extractSlugFromUrl(pageUrl);
 
+  let resolvedPosterUrl: string | null = null;
+  if (posterUrl) {
+    try {
+      const candidate = new URL(posterUrl, pageUrl).toString();
+      if (candidate.startsWith('http://') || candidate.startsWith('https://')) {
+        resolvedPosterUrl = candidate;
+      }
+    } catch {
+      resolvedPosterUrl = null;
+    }
+  }
+
   const film: FilmRecord = {
     media_type: pageKind === 'episode' && mediaType === 'film' ? 'serie' : mediaType,
     titre: cleanTitle,
@@ -318,7 +330,7 @@ export function parseHtmlPage(
     slug,
     cle_tri: buildSortKey(titreSerie ?? cleanTitle),
     tmdb_id: tmdbId,
-    poster_url: posterUrl ? new URL(posterUrl, pageUrl).toString() : null,
+    poster_url: resolvedPosterUrl,
     synopsis,
     url_source: pageUrl,
     lastmod,
