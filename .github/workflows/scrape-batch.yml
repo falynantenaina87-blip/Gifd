@@ -23,6 +23,14 @@ on:
         options:
           - "true"
           - "false"
+      movies_only:
+        description: "Extraire uniquement les films longs métrages et sagas (exclure séries/animés)"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
   schedule:
     - cron: "0 */4 * * *"
 
@@ -82,4 +90,5 @@ jobs:
           MAX_DURATION_MINUTES: ${{ inputs.max_minutes || '40' }}
           CONCURRENCY: ${{ inputs.concurrency || '20' }}
           PLAYWRIGHT_FALLBACK: ${{ inputs.playwright_fallback || 'true' }}
+          MOVIES_ONLY: ${{ inputs.movies_only || 'true' }}
         run: npm run worker:extract

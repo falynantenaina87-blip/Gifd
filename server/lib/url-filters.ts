@@ -71,12 +71,57 @@ const KNOWN_PROVIDERS: Array<{ match: RegExp; name: string }> = [
   { match: /\/wp-json\/coflix\/v1\/hls|\.m3u8(\?|$)|\.mp4(\?|$)/i, name: 'Direct' },
 ];
 
-export function shouldProcessSitemapUrl(sitemapUrl: string): boolean {
-  const lower = sitemapUrl.toLowerCase();
-  return !IGNORED_SITEMAP_PATTERNS.some((pattern) => lower.includes(pattern));
+const SERIES_OR_ANIME_SITEMAP_RE =
+  /(?:^|[/_-])(?:series?|episodes?|animes?|saisons?|tv|dorama|kdrama)(?:[/_.-]|$)/i;
+
+const SERIES_OR_ANIME_PATH_RE =
+  /\/(?:serie|series|episode|episodes|anime|animes|saison|saisons|tv|dorama|kdrama)(?:\/|$)/i;
+
+const EPISODE_SLUG_RE =
+  /(?:^|[/_-])(?:s\d{1,3}[-_.]?e\d{1,4}|saison[-_]\d+[-_]episode[-_]\d+|episode[-_]\d+)(?:[/_.-]|$)/i;
+
+const SAGA_OR_COLLECTION_PATH_RE = /\/(?:saga|sagas|collection|collections)(?:\/|$)/i;
+
+export function parseBooleanFlag(raw: string | undefined, defaultValue: boolean): boolean {
+  if (raw === undefined || raw.trim() === '') return defaultValue;
+  const normalized = raw.trim().toLowerCase();
+  if (['false', '0', 'no', 'non', 'off'].includes(normalized)) return false;
+  if (['true', '1', 'yes', 'oui', 'on'].includes(normalized)) return true;
+  return defaultValue;
 }
 
-export function isEditorialOrIgnoredUrl(rawUrl: string): boolean {
+export function isSeriesOrAnimeUrl(rawUrl: string): boolean {
+  let pathname = rawUrl.toLowerCase();
+  try {
+    pathname = new URL(rawUrl).pathname.toLowerCase();
+  } catch {
+    // Fallback on raw lowercase string
+  }
+  return SERIES_OR_ANIME_PATH_RE.test(pathname) || EPISODE_SLUG_RE.test(pathname);
+}
+
+export function isSagaOrCollectionUrl(rawUrl: string): boolean {
+  let pathname = rawUrl.toLowerCase();
+  try {
+    pathname = new URL(rawUrl).pathname.toLowerCase();
+  } catch {
+    // Fallback on raw lowercase string
+  }
+  return SAGA_OR_COLLECTION_PATH_RE.test(pathname);
+}
+
+export function shouldProcessSitemapUrl(sitemapUrl: string, moviesOnly = true): boolean {
+  const lower = sitemapUrl.toLowerCase();
+  if (IGNORED_SITEMAP_PATTERNS.some((pattern) => lower.includes(pattern))) {
+    return false;
+  }
+  if (moviesOnly && SERIES_OR_ANIME_SITEMAP_RE.test(lower)) {
+    return false;
+  }
+  return true;
+}
+
+export function isEditorialOrIgnoredUrl(rawUrl: string, moviesOnly = false): boolean {
   try {
     const parsed = new URL(rawUrl);
     const pathname = parsed.pathname.toLowerCase();
@@ -86,7 +131,13 @@ export function isEditorialOrIgnoredUrl(rawUrl: string): boolean {
     if (/\.(?:jpg|jpeg|png|webp|gif|svg|css|js|xml|pdf|ico|woff2?)$/i.test(pathname)) {
       return true;
     }
-    return EDITORIAL_PATH_PATTERNS.some((p) => pathname.includes(p));
+    if (EDITORIAL_PATH_PATTERNS.some((p) => pathname.includes(p))) {
+      return true;
+    }
+    if (moviesOnly && isSeriesOrAnimeUrl(rawUrl)) {
+      return true;
+    }
+    return false;
   } catch {
     return true;
   }

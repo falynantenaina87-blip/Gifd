@@ -11,6 +11,8 @@ import {
   inferMediaType,
   isAllowedPlayerUrl,
   isEditorialOrIgnoredUrl,
+  isSagaOrCollectionUrl,
+  isSeriesOrAnimeUrl,
   normalizeLangue,
   normalizeQualite,
 } from './url-filters';
@@ -31,10 +33,11 @@ export interface PlayerButtonCandidate {
 }
 
 export interface ParsedHtmlPage {
-  pageKind: 'film' | 'episode' | 'serie_index' | 'ignored';
+  pageKind: 'film' | 'episode' | 'serie_index' | 'saga_index' | 'ignored';
   film: FilmRecord;
   hints: ExtractionContextHints;
   discoveredEpisodes: string[];
+  discoveredMovies: string[];
   playerButtons: PlayerButtonCandidate[];
   directLecteurs: LecteurDraft[];
   wrapperUrls: Array<{ url: string; label: string; langueRaw: string; qualiteRaw: string }>;
@@ -212,6 +215,34 @@ export function parseHtmlPage(
     }
   });
 
+  // 4b. Discover movie links when inspecting a saga/collection page
+  const movieUrls = new Set<string>();
+  const isSagaPage = isSagaOrCollectionUrl(pageUrl);
+  if (isSagaPage) {
+    $('a[href]').each((_, el) => {
+      const href = $(el).attr('href')?.trim();
+      if (!href) return;
+      try {
+        const absUrl = new URL(href, pageUrl);
+        const abs = absUrl.toString();
+        const lowerPath = absUrl.pathname.toLowerCase();
+        if (
+          abs.startsWith('http') &&
+          (!baseOrigin || absUrl.origin === baseOrigin) &&
+          abs !== pageUrl &&
+          !isEditorialOrIgnoredUrl(abs, true) &&
+          !isSeriesOrAnimeUrl(abs) &&
+          /\/(?:film|films|movie|movies)\//i.test(lowerPath) &&
+          !/^\/(?:films|movies)\/?$/i.test(lowerPath)
+        ) {
+          movieUrls.add(abs);
+        }
+      } catch {
+        // ignore invalid href
+      }
+    });
+  }
+
   // 5. Determine pageKind
   const lowerUrl = pageUrl.toLowerCase();
   const hasEpisodePatternInUrl = /\/episode[s]?\/|s\d{1,2}e\d{1,3}|saison-\d+-episode-\d+/i.test(lowerUrl);
@@ -227,6 +258,15 @@ export function parseHtmlPage(
     pageKind = 'serie_index';
   } else if (episodeUrls.size >= 3 && playerButtonElements.length === 0 && $('iframe').length === 0 && !lowerUrl.includes('/film')) {
     pageKind = 'serie_index';
+  } else if (
+    isSagaPage &&
+    movieUrls.size > 0 &&
+    playerButtonElements.length === 0 &&
+    $('iframe').length === 0 &&
+    !tmdbId &&
+    !pid
+  ) {
+    pageKind = 'saga_index';
   }
 
   // 6. Metadata extraction (HTML + OpenGraph + JSON-LD)
@@ -451,6 +491,7 @@ export function parseHtmlPage(
       playerButtonsCount: playerButtons.length,
     },
     discoveredEpisodes: Array.from(episodeUrls),
+    discoveredMovies: Array.from(movieUrls),
     playerButtons,
     directLecteurs,
     wrapperUrls,

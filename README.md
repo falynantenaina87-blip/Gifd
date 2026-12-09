@@ -59,6 +59,13 @@ Lorsque le site cible bloque directement les plages IP des serveurs cloud (Azure
    - **Health Check (Vérification Lecteurs)** : appuyez sur **Run workflow** pour contrôler les lecteurs les plus anciens.
 4. Appuyez sur l'exécution en cours dans la liste pour suivre en direct les logs de chaque étape (`sitemap`, `extract`, `health`).
 
+### Mode Films & Sagas uniquement (`MOVIES_ONLY=true`, actif par défaut)
+
+Par défaut, `Sitemap Sync` et `Scrape Batch` fonctionnent avec `MOVIES_ONLY=true` :
+- Les **films longs métrages** (`/film/`, `/movie/`, `movies-sitemap.xml`, `post-sitemap.xml`) et les **sagas / collections** (`/saga/`, `/collection/`) sont conservés et indexés.
+- Les **séries, épisodes et animés** (`series-sitemap.xml`, `animes-sitemap.xml`, `/serie/`, `/episode/`, `/anime/`) sont ignorés pour économiser l'espace de votre base Supabase.
+- Vous pouvez repasser `movies_only` à `"false"` dans les options manuelles de **Run workflow** si vous souhaitez inclure les séries plus tard.
+
 ---
 
 ## 4. Utilisation en local & Interface de test

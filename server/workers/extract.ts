@@ -6,6 +6,7 @@ import {
   persistFilmAndLecteurs,
   sendAlertWebhook,
 } from '../lib/supabase';
+import { isSeriesOrAnimeUrl, parseBooleanFlag } from '../lib/url-filters';
 import type { ExtractionResult, WorkerRuntimeConfig } from '../types';
 
 function getArgValue(name: string): string | undefined {
@@ -29,10 +30,16 @@ function loadConfig(): WorkerRuntimeConfig {
     300,
   );
   const concurrency = parseNum(getArgValue('concurrency') ?? process.env.CONCURRENCY, 20, 1, 35);
-  const pwRaw = (getArgValue('playwright-fallback') ?? process.env.PLAYWRIGHT_FALLBACK ?? 'true').toLowerCase();
-  const playwrightFallback = pwRaw !== 'false' && pwRaw !== '0' && pwRaw !== 'no';
+  const playwrightFallback = parseBooleanFlag(
+    getArgValue('playwright-fallback') ?? process.env.PLAYWRIGHT_FALLBACK,
+    true,
+  );
+  const moviesOnly = parseBooleanFlag(
+    getArgValue('movies-only') ?? process.env.MOVIES_ONLY,
+    true,
+  );
 
-  return { batchLimit, maxDurationMinutes, concurrency, playwrightFallback };
+  return { batchLimit, maxDurationMinutes, concurrency, playwrightFallback, moviesOnly };
 }
 
 interface PendingEntry {
@@ -49,6 +56,7 @@ interface ProcessedOutcome {
 async function flushResultsBatch(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
   outcomes: ProcessedOutcome[],
+  moviesOnly: boolean,
 ): Promise<{ done: number; skipped: number; error: number; lecteursSaved: number; episodesAdded: number }> {
   let done = 0;
   let skipped = 0;
@@ -56,7 +64,7 @@ async function flushResultsBatch(
   let lecteursSaved = 0;
   let episodesAdded = 0;
 
-  const discoveredEpisodeSet = new Set<string>();
+  const discoveredUrlSet = new Set<string>();
   const statusUpdates: Array<{
     url: string;
     status: 'done' | 'skipped' | 'error';
@@ -68,11 +76,31 @@ async function flushResultsBatch(
   const nowIso = new Date().toISOString();
 
   for (const { entry, result } of outcomes) {
-    for (const ep of result.discoveredEpisodes) {
-      discoveredEpisodeSet.add(ep);
+    if (!moviesOnly) {
+      for (const ep of result.discoveredEpisodes) {
+        discoveredUrlSet.add(ep);
+      }
+    }
+    for (const movieUrl of result.discoveredMovies) {
+      discoveredUrlSet.add(movieUrl);
     }
 
-    if (result.pageKind === 'serie_index') {
+    const isExcludedSeriesResult =
+      moviesOnly &&
+      (isSeriesOrAnimeUrl(entry.url) ||
+        result.pageKind === 'episode' ||
+        result.pageKind === 'serie_index' ||
+        result.pageKind === 'ignored' ||
+        result.film?.media_type === 'serie' ||
+        (result.film?.media_type === 'anime' &&
+          (result.film.saison > 0 || result.film.episode > 0 || /\/anime[s]?\//i.test(entry.url))));
+
+    if (
+      result.pageKind === 'serie_index' ||
+      result.pageKind === 'saga_index' ||
+      result.pageKind === 'ignored' ||
+      isExcludedSeriesResult
+    ) {
       skipped += 1;
       statusUpdates.push({
         url: entry.url,
@@ -119,8 +147,8 @@ async function flushResultsBatch(
     }
   }
 
-  if (discoveredEpisodeSet.size > 0) {
-    episodesAdded = await insertDiscoveredEpisodeUrls(supabase, Array.from(discoveredEpisodeSet));
+  if (discoveredUrlSet.size > 0) {
+    episodesAdded = await insertDiscoveredEpisodeUrls(supabase, Array.from(discoveredUrlSet));
   }
 
   if (statusUpdates.length > 0) {
@@ -143,7 +171,7 @@ async function runExtractionBatch(): Promise<void> {
   const deadlineMs = startTime + config.maxDurationMinutes * 60_000;
 
   console.log(
-    `[Extract] Démarrage — batchLimit=${config.batchLimit}, maxMinutes=${config.maxDurationMinutes}, concurrency=${config.concurrency}, playwrightFallback=${config.playwrightFallback}`,
+    `[Extract] Démarrage — batchLimit=${config.batchLimit}, maxMinutes=${config.maxDurationMinutes}, concurrency=${config.concurrency}, playwrightFallback=${config.playwrightFallback}, moviesOnly=${config.moviesOnly}`,
   );
 
   // Récupérer d'abord les URLs 'pending', puis compléter avec 'error' (< 3 tentatives)
@@ -206,14 +234,14 @@ async function runExtractionBatch(): Promise<void> {
     if (pendingOutcomes.length === 0) return;
     const chunk = pendingOutcomes.splice(0, 50);
     flushInProgress = flushInProgress.then(async () => {
-      const stats = await flushResultsBatch(supabase, chunk);
+      const stats = await flushResultsBatch(supabase, chunk, config.moviesOnly);
       totals.done += stats.done;
       totals.skipped += stats.skipped;
       totals.error += stats.error;
       totals.lecteursSaved += stats.lecteursSaved;
       totals.episodesAdded += stats.episodesAdded;
       console.log(
-        `[Extract] Lot enregistré (+${chunk.length}) | done=${totals.done}, skipped=${totals.skipped}, error=${totals.error}, lecteurs=${totals.lecteursSaved}, episodes_decouverts=${totals.episodesAdded}`,
+        `[Extract] Lot enregistré (+${chunk.length}) | done=${totals.done}, skipped=${totals.skipped}, error=${totals.error}, lecteurs=${totals.lecteursSaved}, urls_decouvertes=${totals.episodesAdded}`,
       );
     });
   };
@@ -231,6 +259,33 @@ async function runExtractionBatch(): Promise<void> {
       if (idx >= queue.length) break;
 
       const entry = queue[idx];
+      if (config.moviesOnly && isSeriesOrAnimeUrl(entry.url)) {
+        totals.processed += 1;
+        pendingOutcomes.push({
+          entry,
+          result: {
+            url: entry.url,
+            pageKind: 'ignored',
+            levelUsed: 'none',
+            httpStatus: null,
+            blockedReason: null,
+            film: null,
+            lecteurs: [],
+            discoveredEpisodes: [],
+            discoveredMovies: [],
+            hints: { tmdb_id: null, pid: null, tid: null, type: null, nonce: null, playerButtonsCount: 0 },
+            apiCalls: [],
+            warnings: ['Exclu par le mode MOVIES_ONLY'],
+            durationMs: 0,
+          },
+        });
+        if (pendingOutcomes.length >= 50) {
+          enqueueFlush(false);
+          await flushInProgress;
+        }
+        continue;
+      }
+
       const result = await extractMediaPage(entry.url, {
         lastmod: entry.lastmod,
         playwrightFallback: config.playwrightFallback,

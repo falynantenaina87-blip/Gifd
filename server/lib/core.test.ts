@@ -16,6 +16,8 @@ import {
   detectProvider,
   isAllowedPlayerUrl,
   isEditorialOrIgnoredUrl,
+  isSagaOrCollectionUrl,
+  isSeriesOrAnimeUrl,
   normalizeLangue,
   normalizeQualite,
   shouldProcessSitemapUrl,
@@ -219,5 +221,67 @@ test('extractMediaLinksFromHtml and extractWpRestUrls discover catalog items fro
   assert.equal(wp.length, 1);
   assert.equal(wp[0].loc, 'https://coflix.red/film/alien-1979/');
   assert.equal(wp[0].lastmod, '2026-12-01T10:00:00.000Z');
+});
+
+test('MOVIES_ONLY filters exclude series/animes/episodes while keeping feature films and sagas', () => {
+  // Sitemaps filtering
+  assert.equal(shouldProcessSitemapUrl('https://coflix.red/movies-sitemap.xml', true), true);
+  assert.equal(shouldProcessSitemapUrl('https://coflix.red/saga-sitemap.xml', true), true);
+  assert.equal(shouldProcessSitemapUrl('https://coflix.red/post-sitemap.xml', true), true);
+  assert.equal(shouldProcessSitemapUrl('https://coflix.red/series-sitemap.xml', true), false);
+  assert.equal(shouldProcessSitemapUrl('https://coflix.red/animes-sitemap.xml', true), false);
+  assert.equal(shouldProcessSitemapUrl('https://coflix.red/episodes-sitemap1.xml', true), false);
+  assert.equal(shouldProcessSitemapUrl('https://coflix.red/series-sitemap.xml', false), true);
+
+  // URL filtering
+  assert.equal(isSeriesOrAnimeUrl('https://coflix.red/serie/arcane/'), true);
+  assert.equal(isSeriesOrAnimeUrl('https://coflix.red/episode/arcane-s01e01/'), true);
+  assert.equal(isSeriesOrAnimeUrl('https://coflix.red/anime/frieren/'), true);
+  assert.equal(isSeriesOrAnimeUrl('https://coflix.red/film/a-series-of-unfortunate-events/'), false);
+  assert.equal(isSeriesOrAnimeUrl('https://coflix.red/saga/harry-potter/'), false);
+  assert.equal(isSagaOrCollectionUrl('https://coflix.red/saga/harry-potter/'), true);
+  assert.equal(isSagaOrCollectionUrl('https://coflix.red/collection/marvel/'), true);
+
+  assert.equal(isEditorialOrIgnoredUrl('https://coflix.red/film/inception/', true), false);
+  assert.equal(isEditorialOrIgnoredUrl('https://coflix.red/saga/lord-of-the-rings/', true), false);
+  assert.equal(isEditorialOrIgnoredUrl('https://coflix.red/serie/fallout/', true), true);
+  assert.equal(isEditorialOrIgnoredUrl('https://coflix.red/serie/fallout/', false), false);
+
+  // HTML discovery with moviesOnly=true
+  const catalogHtml = `
+    <a href="/film/dune-2021/">Dune</a>
+    <a href="/saga/dune-saga/">Saga Dune</a>
+    <a href="/collection/sci-fi/">Collection Sci-Fi</a>
+    <a href="/serie/fallout/">Fallout</a>
+    <a href="/anime/solo-leveling/">Solo Leveling</a>
+    <a href="/episode/fallout-s01e01/">E01</a>
+  `;
+  const { mediaUrls } = extractMediaLinksFromHtml(
+    catalogHtml,
+    'https://coflix.red/',
+    'https://coflix.red',
+    { moviesOnly: true },
+  );
+  assert.deepEqual(mediaUrls, [
+    'https://coflix.red/film/dune-2021/',
+    'https://coflix.red/saga/dune-saga/',
+    'https://coflix.red/collection/sci-fi/',
+  ]);
+
+  // Saga index page discovers constituent movies without saving an empty saga row
+  const sagaHtml = `
+    <html><head><title>Saga Matrix</title></head><body>
+      <h1>Saga Matrix</h1>
+      <a href="/film/matrix-1999/">Matrix</a>
+      <a href="/film/matrix-reloaded-2003/">Matrix Reloaded</a>
+      <a href="/serie/animatrix-serie/">Ignoré</a>
+    </body></html>
+  `;
+  const parsedSaga = parseHtmlPage(sagaHtml, 'https://coflix.red/saga/matrix/');
+  assert.equal(parsedSaga.pageKind, 'saga_index');
+  assert.deepEqual(parsedSaga.discoveredMovies, [
+    'https://coflix.red/film/matrix-1999/',
+    'https://coflix.red/film/matrix-reloaded-2003/',
+  ]);
 });
 

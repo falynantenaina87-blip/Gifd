@@ -74,13 +74,14 @@ export interface ExtractionContextHints {
 
 export interface ExtractionResult {
   url: string;
-  pageKind: 'film' | 'episode' | 'serie_index' | 'ignored' | 'error';
+  pageKind: 'film' | 'episode' | 'serie_index' | 'saga_index' | 'ignored' | 'error';
   levelUsed: 'A' | 'B' | 'A+B' | 'none';
   httpStatus: number | null;
   blockedReason: 'cloudflare' | 'rate_limit' | 'forbidden' | 'not_found' | null;
   film: FilmRecord | null;
   lecteurs: LecteurDraft[];
   discoveredEpisodes: string[];
+  discoveredMovies: string[];
   hints: ExtractionContextHints;
   apiCalls: ApiCallTrace[];
   warnings: string[];
@@ -92,4 +93,5 @@ export interface WorkerRuntimeConfig {
   maxDurationMinutes: number;
   concurrency: number;
   playwrightFallback: boolean;
+  moviesOnly: boolean;
 }

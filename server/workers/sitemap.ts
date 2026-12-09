@@ -18,7 +18,11 @@ import {
   sendAlertWebhook,
   upsertSitemapBatch,
 } from '../lib/supabase';
-import { isEditorialOrIgnoredUrl, shouldProcessSitemapUrl } from '../lib/url-filters';
+import {
+  isEditorialOrIgnoredUrl,
+  parseBooleanFlag,
+  shouldProcessSitemapUrl,
+} from '../lib/url-filters';
 import {
   type ParsedSitemapResult,
   parseSitemapStream,
@@ -277,6 +281,10 @@ async function tryFetchXmlPlaywright(
 
 async function runSitemapDiscovery(): Promise<void> {
   const localFileArg = (getCliArg('file') || process.env.SITEMAP_FILE || '').trim();
+  const moviesOnly = parseBooleanFlag(getCliArg('movies-only') ?? process.env.MOVIES_ONLY, true);
+  console.log(
+    `[Sitemap] Mode MOVIES_ONLY=${moviesOnly} (${moviesOnly ? 'films longs métrages & sagas uniquement, séries/animés exclus' : 'catalogue complet'})`,
+  );
   const supabase = createSupabaseAdminClient();
 
   if (localFileArg) {
@@ -290,7 +298,7 @@ async function runSitemapDiscovery(): Promise<void> {
       : rawBuf.toString('utf8');
 
     const parsed = await parseSitemapString(xmlText);
-    const items = parsed.items.filter((i) => !isEditorialOrIgnoredUrl(i.loc));
+    const items = parsed.items.filter((i) => !isEditorialOrIgnoredUrl(i.loc, moviesOnly));
     let totalInserted = 0;
     let totalUpdated = 0;
     let totalSkipped = 0;
@@ -317,8 +325,7 @@ async function runSitemapDiscovery(): Promise<void> {
   const origin = baseUrl.origin;
   const cookie = process.env.SOURCE_COOKIE ?? '';
   const userAgent = process.env.SOURCE_USER_AGENT ?? DEFAULT_USER_AGENT;
-  const pwRaw = (process.env.PLAYWRIGHT_FALLBACK ?? 'true').toLowerCase();
-  const playwrightFallback = pwRaw !== 'false' && pwRaw !== '0' && pwRaw !== 'no';
+  const playwrightFallback = parseBooleanFlag(process.env.PLAYWRIGHT_FALLBACK, true);
 
   // 1. Vérifier l'accès à la page d'accueil et découvrir les sitemaps via /robots.txt
   const homeAttempt = await fetchHttpText(`${origin}/`, origin, cookie, userAgent);
@@ -335,7 +342,7 @@ async function runSitemapDiscovery(): Promise<void> {
     console.log(`[Sitemap] robots.txt inaccessible (${robotsAttempt.diagnostic}).`);
   }
 
-  const candidateUrls = buildCandidateSitemapUrls(baseUrl, robotsSitemaps);
+  const candidateUrls = buildCandidateSitemapUrls(baseUrl, robotsSitemaps, moviesOnly);
   const attemptDiagnostics: string[] = [];
 
   let rootParsed: ParsedSitemapResult | null = null;
@@ -385,12 +392,17 @@ async function runSitemapDiscovery(): Promise<void> {
     // 4. Fallback Découverte HTML / WP REST si les sitemaps XML sont bloqués (ex. 403 nginx) mais le site répond
     if (!rootParsed) {
       const discovered = new Map<string, string | null>();
-      const wpEndpoints = [
-        '/wp-json/wp/v2/posts?per_page=100&page=1',
-        '/wp-json/wp/v2/movies?per_page=100&page=1',
-        '/wp-json/wp/v2/series?per_page=100&page=1',
-        '/wp-json/wp/v2/animes?per_page=100&page=1',
-      ];
+      const wpEndpoints = moviesOnly
+        ? [
+            '/wp-json/wp/v2/posts?per_page=100&page=1',
+            '/wp-json/wp/v2/movies?per_page=100&page=1',
+          ]
+        : [
+            '/wp-json/wp/v2/posts?per_page=100&page=1',
+            '/wp-json/wp/v2/movies?per_page=100&page=1',
+            '/wp-json/wp/v2/series?per_page=100&page=1',
+            '/wp-json/wp/v2/animes?per_page=100&page=1',
+          ];
 
       for (const ep of wpEndpoints) {
         const res = await fetchHttpText(`${origin}${ep}`, origin, cookie, userAgent);
@@ -398,7 +410,9 @@ async function runSitemapDiscovery(): Promise<void> {
           try {
             const items = extractWpRestUrls(JSON.parse(res.body));
             for (const it of items) {
-              if (!isEditorialOrIgnoredUrl(it.loc)) discovered.set(it.loc, it.lastmod);
+              if (!isEditorialOrIgnoredUrl(it.loc, moviesOnly)) {
+                discovered.set(it.loc, it.lastmod);
+              }
             }
           } catch {
             // ignore non-json
@@ -411,7 +425,15 @@ async function runSitemapDiscovery(): Promise<void> {
           Math.max(Number.parseInt(process.env.DISCOVERY_MAX_PAGES ?? '25', 10) || 25, 1),
           100,
         );
-        const seedArchives = [`${origin}/`, `${origin}/films/`, `${origin}/series/`, `${origin}/animes/`];
+        const seedArchives = moviesOnly
+          ? [`${origin}/`, `${origin}/films/`, `${origin}/sagas/`, `${origin}/collections/`]
+          : [
+              `${origin}/`,
+              `${origin}/films/`,
+              `${origin}/sagas/`,
+              `${origin}/series/`,
+              `${origin}/animes/`,
+            ];
         const visitedPages = new Set<string>();
         const pageQueue: string[] = [...seedArchives];
 
@@ -430,9 +452,10 @@ async function runSitemapDiscovery(): Promise<void> {
             htmlRes.body,
             pageUrl,
             origin,
+            { moviesOnly },
           );
           for (const mUrl of mediaUrls) {
-            if (!isEditorialOrIgnoredUrl(mUrl) && !discovered.has(mUrl)) {
+            if (!isEditorialOrIgnoredUrl(mUrl, moviesOnly) && !discovered.has(mUrl)) {
               discovered.set(mUrl, null);
             }
           }
@@ -481,15 +504,15 @@ async function runSitemapDiscovery(): Promise<void> {
 
     if (rootParsed.kind === 'index') {
       for (const item of rootParsed.items) {
-        if (shouldProcessSitemapUrl(item.loc)) {
+        if (shouldProcessSitemapUrl(item.loc, moviesOnly)) {
           childSitemaps.push(item.loc);
         } else {
-          console.log(`[Sitemap] Ignoré (non-média) : ${item.loc}`);
+          console.log(`[Sitemap] Ignoré (non-média ou exclu par MOVIES_ONLY) : ${item.loc}`);
         }
       }
     } else {
       for (const item of rootParsed.items) {
-        if (!isEditorialOrIgnoredUrl(item.loc)) {
+        if (!isEditorialOrIgnoredUrl(item.loc, moviesOnly)) {
           directItems.push(item);
         }
       }
@@ -524,7 +547,7 @@ async function runSitemapDiscovery(): Promise<void> {
           if (childAttempt.parsedText) {
             const parsed = await parseSitemapString(childAttempt.parsedText);
             for (const item of parsed.items) {
-              if (parsed.kind === 'urlset' && !isEditorialOrIgnoredUrl(item.loc)) {
+              if (parsed.kind === 'urlset' && !isEditorialOrIgnoredUrl(item.loc, moviesOnly)) {
                 buffer.push(item);
                 if (buffer.length >= 500) {
                   await flushBatch(buffer.splice(0, 500));
@@ -533,7 +556,7 @@ async function runSitemapDiscovery(): Promise<void> {
             }
           } else if (childAttempt.stream) {
             await parseSitemapStream(childAttempt.stream, async (item, kind) => {
-              if (kind !== 'urlset' || isEditorialOrIgnoredUrl(item.loc)) return;
+              if (kind !== 'urlset' || isEditorialOrIgnoredUrl(item.loc, moviesOnly)) return;
               buffer.push(item);
               if (buffer.length >= 500) {
                 await flushBatch(buffer.splice(0, 500));
@@ -553,7 +576,7 @@ async function runSitemapDiscovery(): Promise<void> {
           const parsed = await parseSitemapString(pwChild.xmlText);
           let buffer: Array<{ loc: string; lastmod: string | null }> = [];
           for (const item of parsed.items) {
-            if (parsed.kind === 'urlset' && !isEditorialOrIgnoredUrl(item.loc)) {
+            if (parsed.kind === 'urlset' && !isEditorialOrIgnoredUrl(item.loc, moviesOnly)) {
               buffer.push(item);
               if (buffer.length >= 500) {
                 await flushBatch(buffer.splice(0, 500));

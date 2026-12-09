@@ -1,3 +1,5 @@
+import { isSeriesOrAnimeUrl, shouldProcessSitemapUrl } from './url-filters';
+
 export function extractRobotsSitemaps(robotsTxt: string, baseOrigin: string): string[] {
   const results = new Set<string>();
   const lines = robotsTxt.split(/\r?\n/);
@@ -44,7 +46,11 @@ export function looksLikeXmlSitemap(sampleText: string, contentType = ''): boole
   return false;
 }
 
-export function buildCandidateSitemapUrls(baseUrl: URL, robotsSitemaps: string[]): string[] {
+export function buildCandidateSitemapUrls(
+  baseUrl: URL,
+  robotsSitemaps: string[],
+  moviesOnly = true,
+): string[] {
   const candidates = new Set<string>();
   const rawHref = baseUrl.toString();
 
@@ -54,7 +60,9 @@ export function buildCandidateSitemapUrls(baseUrl: URL, robotsSitemaps: string[]
   }
 
   for (const r of robotsSitemaps) {
-    candidates.add(r);
+    if (shouldProcessSitemapUrl(r, moviesOnly)) {
+      candidates.add(r);
+    }
   }
 
   const origin = baseUrl.origin;
@@ -65,24 +73,31 @@ export function buildCandidateSitemapUrls(baseUrl: URL, robotsSitemaps: string[]
     '/sitemap_index.xml.gz',
     '/sitemap.xml.gz',
     '/movies-sitemap.xml',
+    '/film-sitemap.xml',
+    '/saga-sitemap.xml',
     '/post-sitemap.xml',
   ];
 
   for (const suffix of standardPaths) {
-    candidates.add(`${origin}${suffix}`);
+    const url = `${origin}${suffix}`;
+    if (shouldProcessSitemapUrl(url, moviesOnly)) {
+      candidates.add(url);
+    }
   }
 
   return Array.from(candidates);
 }
 
 const MEDIA_LINK_HINT_RE =
-  /\/(?:film|films|movie|movies|serie|series|tv|anime|animes|episode|episodes|regarder|voir|streaming)\//i;
+  /\/(?:film|films|movie|movies|saga|sagas|collection|collections|serie|series|tv|anime|animes|episode|episodes|regarder|voir|streaming)\//i;
 
 export function extractMediaLinksFromHtml(
   html: string,
   pageUrl: string,
   origin: string,
+  options: { moviesOnly?: boolean } = {},
 ): { mediaUrls: string[]; nextPageUrls: string[] } {
+  const moviesOnly = options.moviesOnly ?? false;
   const mediaUrls = new Set<string>();
   const nextPageUrls = new Set<string>();
 
@@ -105,6 +120,10 @@ export function extractMediaLinksFromHtml(
     const cleanUrl = `${abs.origin}${abs.pathname}${abs.search}`;
     const lowerPath = abs.pathname.toLowerCase();
 
+    if (moviesOnly && isSeriesOrAnimeUrl(cleanUrl)) {
+      continue;
+    }
+
     if (/\/page\/\d+\/?$/i.test(lowerPath)) {
       nextPageUrls.add(cleanUrl);
       continue;
@@ -112,7 +131,7 @@ export function extractMediaLinksFromHtml(
 
     if (
       MEDIA_LINK_HINT_RE.test(lowerPath) &&
-      !/^\/(?:films|movies|series|animes|episodes)\/?$/i.test(lowerPath)
+      !/^\/(?:films|movies|sagas|collections|series|animes|episodes)\/?$/i.test(lowerPath)
     ) {
       mediaUrls.add(cleanUrl);
     }

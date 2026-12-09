@@ -19,6 +19,14 @@ on:
         options:
           - "true"
           - "false"
+      movies_only:
+        description: "Films longs métrages et sagas uniquement (exclure séries/animés/épisodes)"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
   schedule:
     - cron: "0 3 * * *"
 
@@ -75,4 +83,5 @@ jobs:
           SOURCE_PROXY_URL: ${{ secrets.SOURCE_PROXY_URL }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           PLAYWRIGHT_FALLBACK: ${{ inputs.playwright_fallback || 'true' }}
+          MOVIES_ONLY: ${{ inputs.movies_only || 'true' }}
         run: npm run worker:sitemap

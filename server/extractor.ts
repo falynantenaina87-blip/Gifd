@@ -529,6 +529,7 @@ export async function extractMediaPage(
       film: null,
       lecteurs: [],
       discoveredEpisodes: [],
+      discoveredMovies: [],
       hints: { tmdb_id: null, pid: null, tid: null, type: null, nonce: null, playerButtonsCount: 0 },
       apiCalls,
       warnings: [`Erreur réseau HTTP : ${err instanceof Error ? err.message : String(err)}`],
@@ -553,6 +554,7 @@ export async function extractMediaPage(
       film: null,
       lecteurs: [],
       discoveredEpisodes: [],
+      discoveredMovies: [],
       hints: { tmdb_id: null, pid: null, tid: null, type: null, nonce: null, playerButtonsCount: 0 },
       apiCalls,
       warnings: [`Page introuvable (HTTP ${pageRes.status})`],
@@ -573,6 +575,7 @@ export async function extractMediaPage(
       film: null,
       lecteurs: [],
       discoveredEpisodes: [],
+      discoveredMovies: [],
       hints: { tmdb_id: null, pid: null, tid: null, type: null, nonce: null, playerButtonsCount: 0 },
       apiCalls,
       warnings: ['Rate limit HTTP 429 détecté'],
@@ -591,6 +594,7 @@ export async function extractMediaPage(
         film: null,
         lecteurs: [],
         discoveredEpisodes: [],
+        discoveredMovies: [],
         hints: { tmdb_id: null, pid: null, tid: null, type: null, nonce: null, playerButtonsCount: 0 },
         apiCalls,
         warnings: [isCloudflare ? 'Challenge Cloudflare détecté' : 'Accès refusé HTTP 403'],
@@ -601,16 +605,17 @@ export async function extractMediaPage(
 
   const parsed = parseHtmlPage(html, parsedUrl.toString(), options.lastmod ?? null);
 
-  if (parsed.pageKind === 'serie_index') {
+  if (parsed.pageKind === 'serie_index' || parsed.pageKind === 'saga_index') {
     return {
       url: targetUrl,
-      pageKind: 'serie_index',
+      pageKind: parsed.pageKind,
       levelUsed: 'A',
       httpStatus: pageRes.status,
       blockedReason: null,
       film: parsed.film,
       lecteurs: [],
       discoveredEpisodes: parsed.discoveredEpisodes,
+      discoveredMovies: parsed.discoveredMovies,
       hints: parsed.hints,
       apiCalls,
       warnings,
@@ -1013,6 +1018,7 @@ export async function extractMediaPage(
     film: parsed.film,
     lecteurs: Array.from(lecteursMap.values()),
     discoveredEpisodes: parsed.discoveredEpisodes,
+    discoveredMovies: parsed.discoveredMovies,
     hints: parsed.hints,
     apiCalls,
     warnings,
