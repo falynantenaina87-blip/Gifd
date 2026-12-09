@@ -1,0 +1,75 @@
+name: Scrape Batch (Extraction)
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_limit:
+        description: "Nombre maximal d'URLs à traiter dans ce lot"
+        required: false
+        default: "1500"
+      max_minutes:
+        description: "Durée maximale d'exécution en minutes"
+        required: false
+        default: "40"
+      concurrency:
+        description: "Nombre de workers HTTP parallèles (max 35)"
+        required: false
+        default: "20"
+      playwright_fallback:
+        description: "Activer le fallback Playwright Chromium (true/false)"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+  schedule:
+    - cron: "0 */4 * * *"
+
+concurrency:
+  group: mediaindex-scrape-batch
+  cancel-in-progress: false
+
+jobs:
+  scrape-batch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Mettre en cache les navigateurs Playwright
+        if: ${{ (github.event.inputs.playwright_fallback || 'true') == 'true' }}
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Installer Chromium Playwright et dépendances système
+        if: ${{ (github.event.inputs.playwright_fallback || 'true') == 'true' }}
+        run: npx playwright install chromium --with-deps
+
+      - name: Exécuter l'extraction incrémentale
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SOURCE_BASE_URL: ${{ secrets.SOURCE_BASE_URL }}
+          SOURCE_COOKIE: ${{ secrets.SOURCE_COOKIE }}
+          SOURCE_USER_AGENT: ${{ secrets.SOURCE_USER_AGENT }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          BATCH_LIMIT: ${{ github.event.inputs.batch_limit || '1500' }}
+          MAX_DURATION_MINUTES: ${{ github.event.inputs.max_minutes || '40' }}
+          CONCURRENCY: ${{ github.event.inputs.concurrency || '20' }}
+          PLAYWRIGHT_FALLBACK: ${{ github.event.inputs.playwright_fallback || 'true' }}
+        run: npm run worker:extract

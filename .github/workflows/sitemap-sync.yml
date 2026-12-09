@@ -1,0 +1,42 @@
+name: Sitemap Sync (Découverte)
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "URL de base optionnelle du site source (sinon secret SOURCE_BASE_URL)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "0 3 * * *"
+
+concurrency:
+  group: mediaindex-sitemap-sync
+  cancel-in-progress: false
+
+jobs:
+  sitemap-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Exécuter la découverte Sitemap
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SOURCE_BASE_URL: ${{ github.event.inputs.base_url != '' && github.event.inputs.base_url || secrets.SOURCE_BASE_URL }}
+          SOURCE_COOKIE: ${{ secrets.SOURCE_COOKIE }}
+          SOURCE_USER_AGENT: ${{ secrets.SOURCE_USER_AGENT }}
+        run: npm run worker:sitemap

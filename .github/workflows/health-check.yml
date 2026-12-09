@@ -1,0 +1,41 @@
+name: Health Check (Vérification Lecteurs)
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_limit:
+        description: "Nombre de lecteurs actifs à revérifier"
+        required: false
+        default: "500"
+  schedule:
+    - cron: "0 4 * * 0"
+
+concurrency:
+  group: mediaindex-health-check
+  cancel-in-progress: false
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Configurer Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Vérifier la disponibilité des lecteurs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SOURCE_USER_AGENT: ${{ secrets.SOURCE_USER_AGENT }}
+          HEALTH_BATCH_LIMIT: ${{ github.event.inputs.batch_limit || '500' }}
+        run: npm run worker:health

@@ -1,0 +1,6 @@
+{
+  "name": "MediaIndex Worker",
+  "description": "Worker TypeScript stateless pour GitHub Actions et Supabase PostgreSQL avec extracteur multi-niveaux de fiches films, séries, animés et lecteurs vidéo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

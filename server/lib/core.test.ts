@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { extractMediaPage } from '../extractor';
+import { detectCloudflareChallenge, parseHtmlPage } from './metadata-parser';
+import { createSampleFetch } from './sample-fixtures';
+import { validateExternalHttpUrl } from './ssrf';
+import { decodeAtobCalls, extractEmbedUrlsFromScriptOrHtml, unpackDeanEdwards } from './unpacker';
+import {
+  detectProvider,
+  isAllowedPlayerUrl,
+  isEditorialOrIgnoredUrl,
+  normalizeLangue,
+  normalizeQualite,
+  shouldProcessSitemapUrl,
+} from './url-filters';
+import { parseSitemapString } from './xml-stream';
+
+test('parseSitemapString parses sitemapindex and urlset in streaming chunks', async () => {
+  const indexXml = `<?xml version="1.0" encoding="UTF-8"?>
+  <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+    <sitemap><loc>https://site.test/movies-sitemap1.xml</loc><lastmod>2026-01-10T10:00:00Z</lastmod></sitemap>
+    <sitemap><loc>https://site.test/page-sitemap.xml</loc><lastmod>2026-01-01T10:00:00Z</lastmod></sitemap>
+    <sitemap><loc>https://site.test/wp-sitemap-users-1.xml</loc></sitemap>
+  </sitemapindex>`;
+
+  const parsedIndex = await parseSitemapString(indexXml);
+  assert.equal(parsedIndex.kind, 'index');
+  assert.equal(parsedIndex.items.length, 3);
+  const kept = parsedIndex.items.filter((i) => shouldProcessSitemapUrl(i.loc));
+  assert.deepEqual(
+    kept.map((k) => k.loc),
+    ['https://site.test/movies-sitemap1.xml'],
+  );
+
+  const urlsetXml = `<urlset>
+    <url><loc>https://site.test/film/matrix-1999/</loc><lastmod>2026-02-01T12:00:00Z</lastmod></url>
+    <url><loc>https://site.test/category/action/</loc></url>
+    <url><loc>https://site.test/</loc></url>
+  </urlset>`;
+  const parsedUrls = await parseSitemapString(urlsetXml);
+  assert.equal(parsedUrls.kind, 'urlset');
+  const filteredUrls = parsedUrls.items.filter((i) => !isEditorialOrIgnoredUrl(i.loc));
+  assert.equal(filteredUrls.length, 1);
+  assert.equal(filteredUrls[0].loc, 'https://site.test/film/matrix-1999/');
+});
+
+test('url-filters strictly exclude ads, trackers, trailers, and Cloudflare', () => {
+  assert.equal(isAllowedPlayerUrl('https://challenges.cloudflare.com/turnstile/v0/api.js'), false);
+  assert.equal(isAllowedPlayerUrl('https://www.googletagmanager.com/ns.html?id=123'), false);
+  assert.equal(isAllowedPlayerUrl('https://site.test/assets/gid.js'), false);
+  assert.equal(isAllowedPlayerUrl('https://www.youtube.com/embed/abc123', 'Bande-annonce'), false);
+  assert.equal(isAllowedPlayerUrl('https://vidmoly.to/embed-xyz.html', 'Vidmoly VF'), true);
+
+  assert.equal(detectProvider('https://uqload.cx/embed-123.html'), 'Uqload');
+  assert.equal(detectProvider('https://site.test/wp-json/coflix/v1/hls?id=1'), 'Direct');
+  assert.equal(normalizeLangue('VFQ / French'), 'VF');
+  assert.equal(normalizeLangue('VOSTFR HD'), 'VOSTFR');
+  assert.equal(normalizeQualite('FHD 1080p'), '1080p');
+});
+
+test('unpacker safely decodes Dean Edwards P.A.C.K.E.R. and atob()', () => {
+  const packed = `eval(function(p,a,c,k,e,d){while(c--){if(k[c]){p=p.replace(new RegExp('\\\\b'+c.toString(a)+'\\\\b','g'),k[c])}}return p}('0.1="2://3.4/5.6";',7,7,'window|location|https|uqload|cx|embed|html'.split('|'),0,{}))`;
+  const unpacked = unpackDeanEdwards(packed);
+  assert.ok(unpacked?.includes('https://uqload.cx/embed.html'));
+
+  const b64 = Buffer.from('https://filemoon.sx/e/test123', 'utf8').toString('base64');
+  const atobDecoded = decodeAtobCalls(`var x = atob("${b64}");`);
+  assert.deepEqual(atobDecoded, ['https://filemoon.sx/e/test123']);
+
+  const urls = extractEmbedUrlsFromScriptOrHtml(`${packed}\nvar u = atob("${b64}");`);
+  assert.ok(urls.includes('https://uqload.cx/embed.html'));
+  assert.ok(urls.includes('https://filemoon.sx/e/test123'));
+});
+
+test('ssrf guard blocks private/loopback and non-http schemes', () => {
+  assert.throws(() => validateExternalHttpUrl('http://127.0.0.1:3000/test'));
+  assert.throws(() => validateExternalHttpUrl('http://localhost/admin'));
+  assert.throws(() => validateExternalHttpUrl('http://169.254.169.254/latest/meta-data'));
+  assert.throws(() => validateExternalHttpUrl('http://192.168.1.10/'));
+  assert.throws(() => validateExternalHttpUrl('javascript:alert(1)'));
+  const ok = validateExternalHttpUrl('https://example.com/film/test/');
+  assert.equal(ok.hostname, 'example.com');
+});
+
+test('metadata parser detects Cloudflare challenges and series episodes', () => {
+  assert.equal(detectCloudflareChallenge('<html><title>Just a moment...</title></html>', 403), true);
+
+  const serieHtml = `
+    <html><head><title>Test Serie</title></head><body>
+      <h1>Test Serie</h1>
+      <div class="cf-episode-item"><a href="/episode/test-s01e01/">E1</a></div>
+      <div class="cf-episode-item"><a href="/episode/test-s01e02/">E2</a></div>
+    </body></html>
+  `;
+  const parsed = parseHtmlPage(serieHtml, 'https://demo.example/serie/test-serie/');
+  assert.equal(parsed.pageKind, 'serie_index');
+  assert.equal(parsed.discoveredEpisodes.length, 2);
+});
+
+test('extractMediaPage executes end-to-end sample scenarios cleanly', async () => {
+  const filmRes = await extractMediaPage('https://demo-source.example/film/inception-2010/', {
+    fetchImpl: createSampleFetch('coflix-film'),
+    playwrightFallback: false,
+    allowPrivateInTests: true,
+  });
+  assert.equal(filmRes.pageKind, 'film');
+  assert.equal(filmRes.film?.tmdb_id, '27205');
+  assert.equal(filmRes.film?.annee, 2010);
+  assert.equal(filmRes.lecteurs.length, 3);
+  assert.ok(filmRes.lecteurs.some((l) => l.fournisseur === 'Vidmoly' && l.langue === 'VF'));
+  assert.ok(filmRes.lecteurs.some((l) => l.fournisseur === 'Direct' && l.langue === 'VFF'));
+
+  const serieRes = await extractMediaPage('https://demo-source.example/serie/arcane/', {
+    fetchImpl: createSampleFetch('serie-episodes'),
+    playwrightFallback: false,
+    allowPrivateInTests: true,
+  });
+  assert.equal(serieRes.pageKind, 'serie_index');
+  assert.equal(serieRes.discoveredEpisodes.length, 4);
+
+  const epRes = await extractMediaPage('https://demo-source.example/episode/arcane-s01e03/', {
+    fetchImpl: createSampleFetch('wrapper-packer'),
+    playwrightFallback: false,
+    allowPrivateInTests: true,
+  });
+  assert.equal(epRes.pageKind, 'episode');
+  assert.equal(epRes.film?.code_episode, 'S01E03');
+  assert.equal(epRes.lecteurs.length, 3);
+  assert.ok(epRes.lecteurs.some((l) => l.url_iframe === 'https://uqload.cx/embed-arcane103.html'));
+  assert.ok(epRes.lecteurs.some((l) => l.url_iframe === 'https://filemoon.sx/e/arcane103vostfr'));
+  assert.ok(epRes.lecteurs.some((l) => l.url_iframe === 'https://voe.sx/e/arcane103vostfr'));
+});
