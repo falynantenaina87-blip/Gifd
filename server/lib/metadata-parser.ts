@@ -367,7 +367,7 @@ export function parseHtmlPage(
       : null;
 
   const breadcrumbsText = $('.breadcrumb, .breadcrumbs, .genres, .category').text();
-  const mediaType = inferMediaType(pageUrl, `${breadcrumbsText} ${cleanTitle}`);
+  const mediaType = inferMediaType(pageUrl, `${breadcrumbsText} ${cleanTitle} ${titleTag} ${ogTitle}`);
   const typeHint: 'movie' | 'tv' =
     pageKind === 'episode' || pageKind === 'serie_index' || mediaType === 'serie' || saison > 0
       ? 'tv'

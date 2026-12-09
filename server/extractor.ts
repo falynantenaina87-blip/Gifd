@@ -336,8 +336,25 @@ const RESOLVE_LANG_KEYS = new Set([
   'vfq',
   'multi',
   'french',
+  'truefrench',
   'english',
   'sub',
+]);
+
+const NON_PLAYER_META_KEYS = new Set([
+  'meta',
+  'affiche',
+  'affiche2',
+  'poster',
+  'backdrop',
+  'cover',
+  'image',
+  'img',
+  'thumb',
+  'trailer',
+  'tagz',
+  'bkp',
+  'synopsis',
 ]);
 
 function isStrictlyEmptyResolveValue(value: unknown, depth = 0): boolean {
@@ -500,9 +517,13 @@ export function normalizeCoflixResolvePayload(payload: unknown): {
     for (const [k, val] of Object.entries(rec)) {
       if (visitedKeys.has(k) || val === null || val === undefined) continue;
       const lowerKey = k.toLowerCase();
+      if (NON_PLAYER_META_KEYS.has(lowerKey)) continue;
+
       if (RESOLVE_LANG_KEYS.has(lowerKey)) {
         if (Array.isArray(val)) {
           visit(val, k, localKey, depth + 1);
+        } else if (typeof val === 'string') {
+          pushEntry(val, k, items.length, localKey, '');
         } else if (typeof val === 'object') {
           const innerEntries = Object.entries(val as Record<string, unknown>);
           innerEntries.forEach(([serverKey, innerVal], idx) => {
@@ -512,6 +533,13 @@ export function normalizeCoflixResolvePayload(payload: unknown): {
               visit(innerVal, k, localKey, depth + 1);
             }
           });
+        }
+        continue;
+      }
+
+      if (typeof val === 'string') {
+        if (/^https?:\/\/|^\/[^/]/i.test(val.trim())) {
+          pushEntry(val, fallbackLang, items.length, localKey, k);
         }
         continue;
       }
@@ -895,6 +923,19 @@ export async function extractMediaPage(
         if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
           try {
             const json = JSON.parse(trimmed) as unknown;
+            if (json && typeof json === 'object' && !Array.isArray(json)) {
+              const rec = json as Record<string, unknown>;
+              const meta = rec.meta && typeof rec.meta === 'object' ? (rec.meta as Record<string, unknown>) : null;
+              if (!parsed.film.poster_url && meta) {
+                const affiche =
+                  (typeof meta.affiche2 === 'string' && meta.affiche2) ||
+                  (typeof meta.affiche === 'string' && meta.affiche) ||
+                  null;
+                if (affiche && /^https?:\/\//i.test(affiche.trim())) {
+                  parsed.film.poster_url = affiche.trim();
+                }
+              }
+            }
             const { items } = normalizeCoflixResolvePayload(json);
             for (const it of items) {
               if (it.url) {
@@ -1394,11 +1435,11 @@ export async function extractMediaPage(
 
         await page.goto(parsedUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 25000 });
 
-        // Attendre que le popup VIP ou les boutons /resolve / DLE apparaissent (jusqu'à 3.5 s)
+        // Attendre que le popup VIP ou les boutons /resolve / DLE apparaissent (sans matcher #trailer-iframe)
         await page
           .waitForSelector(
-            'button#cf-vip-ok, #cf-vip-ok, .cfp-item, .cfp-menu-btn, .dooplay_player_option, button.player-option, .player-option, button.play-button, iframe[src]',
-            { timeout: 3500 },
+            'button#cf-vip-ok, #cf-vip-ok, .cfp-item, .cfp-menu-btn, .dooplay_player_option, button.player-option, .player-option, button.play-button, iframe[src]:not([id*="trailer"])',
+            { timeout: 4000 },
           )
           .catch(() => {});
 
@@ -1412,8 +1453,8 @@ export async function extractMediaPage(
         // Laisser le XHR /resolve ou /film_api injecter les boutons serveurs si pas encore visibles
         await page
           .waitForSelector(
-            '.cfp-item, .cfp-menu-btn, .dooplay_player_option, button.player-option, .player-option, button.play-button, iframe[src]',
-            { timeout: 2500 },
+            '.cfp-item, .cfp-menu-btn, .dooplay_player_option, button.player-option, .player-option, button.play-button, iframe[src]:not([id*="trailer"])',
+            { timeout: 3000 },
           )
           .catch(() => {});
 

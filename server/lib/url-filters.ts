@@ -79,7 +79,7 @@ const SERIES_OR_ANIME_PATH_RE =
   /\/(?:serie|series|episode|episodes|anime|animes|saison|saisons|s-tv|tv|dorama|kdrama)(?:\/|$)/i;
 
 const EPISODE_SLUG_RE =
-  /(?:^|[/_-])(?:s\d{1,3}[-_.]?e\d{1,4}|saison[-_]\d+[-_]episode[-_]\d+|episode[-_]\d+)(?:[/_.-]|$)/i;
+  /(?:^|[/_-])(?:s\d{1,3}[-_.]?e\d{1,4}|saison[-_]?\d+(?:[-_]episode[-_]\d+)?|season[-_]?\d+|episode[-_]\d+)(?:[/_.-]|$)/i;
 
 const SAGA_OR_COLLECTION_PATH_RE = /\/(?:saga|sagas|collection|collections)(?:\/|$)/i;
 
@@ -157,7 +157,10 @@ export function isAllowedPlayerUrl(rawUrl: string, serverLabel = ''): boolean {
   if (IGNORED_PLAYER_DOMAINS_OR_KEYWORDS.some((kw) => combined.includes(kw))) {
     return false;
   }
-  if (/youtube\.com\/embed|youtu\.be/i.test(trimmed)) {
+  if (/youtube\.com\/embed|youtu\.be|image\.tmdb\.org/i.test(trimmed)) {
+    return false;
+  }
+  if (/\.(?:jpg|jpeg|png|webp|gif|svg|css|ico)(?:\?|$)/i.test(trimmed)) {
     return false;
   }
   try {
@@ -251,8 +254,12 @@ export function inferMediaType(url: string, textCorpus = ''): MediaType {
   if (
     lowerUrl.includes('/serie') ||
     lowerUrl.includes('/series') ||
+    lowerUrl.includes('/s-tv') ||
     lowerUrl.includes('/episode') ||
-    lowerUrl.includes('/saison')
+    lowerUrl.includes('/saison') ||
+    EPISODE_SLUG_RE.test(lowerUrl) ||
+    /\bs[ée]rie\b/i.test(lowerCorpus) ||
+    /\bsaison\s*\d+\b/i.test(lowerCorpus)
   ) {
     return 'serie';
   }

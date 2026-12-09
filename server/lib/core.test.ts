@@ -642,7 +642,14 @@ test('extractMediaPage and url-filters support DataLife Engine (DLE FSV1) sites'
   assert.equal(isEditorialOrIgnoredUrl('https://source1.test/xfsearch/version-film/VOSTFR/', true), true);
   assert.equal(isEditorialOrIgnoredUrl('https://source1.test/index.php?do=xfsearch&xfname=version-film', true), true);
   assert.equal(isEditorialOrIgnoredUrl('https://source1.test/s-tv/s-vf/', true), true);
+  assert.equal(isEditorialOrIgnoredUrl('https://source1.test/15141748-the-devils-hour-saison-3-2022.html', true), true);
   assert.equal(isEditorialOrIgnoredUrl('https://source1.test/15141758-omega.html', true), false);
+
+  const parsedSeasonTitle = parseHtmlPage(
+    '<html><head><title>série The Devil\'s Hour saison 3 en streaming complet</title></head><body><h1>The Devil\'s Hour</h1></body></html>',
+    'https://source1.test/15141748-the-devils-hour.html',
+  );
+  assert.equal(parsedSeasonTitle.film.media_type, 'serie');
 
   const dleHtml = `
     <!doctype html>
@@ -670,12 +677,18 @@ test('extractMediaPage and url-filters support DataLife Engine (DLE FSV1) sites'
     if (url === 'https://source1.test/engine/ajax/film_api.php?id=15141758') {
       return new Response(
         JSON.stringify({
-          vf: {
-            VOE: 'https://voe.sx/e/omega123',
+          players: {
+            french: {
+              VOE: 'https://voe.sx/e/omega123',
+            },
+            vostfr: [
+              { name: 'Uqload', lang: 'VOSTFR', url: 'https://uqload.cx/embed-omega456.html' },
+            ],
           },
-          vostfr: [
-            { name: 'Uqload', lang: 'VOSTFR', url: 'https://uqload.cx/embed-omega456.html' },
-          ],
+          meta: {
+            affiche: 'https://image.tmdb.org/t/p/w500/omega.jpg',
+            trailer: 'Cseg1HBQSOM',
+          },
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
       );
@@ -690,13 +703,14 @@ test('extractMediaPage and url-filters support DataLife Engine (DLE FSV1) sites'
   });
 
   assert.equal(result.pageKind, 'film');
+  assert.equal(result.film?.poster_url, 'https://image.tmdb.org/t/p/w500/omega.jpg');
   assert.equal(result.lecteurs.length, 3);
   assert.ok(result.lecteurs.some((l) => l.url_iframe === 'https://vidzy.test/embed-omega1.html'));
   assert.ok(result.lecteurs.some((l) => l.url_iframe === 'https://voe.sx/e/omega123' && l.langue === 'VF'));
   assert.ok(
     result.lecteurs.some((l) => l.url_iframe === 'https://uqload.cx/embed-omega456.html' && l.langue === 'VOSTFR'),
   );
-  assert.ok(!result.lecteurs.some((l) => l.url_iframe.includes('youtube.com')));
+  assert.ok(!result.lecteurs.some((l) => l.url_iframe.includes('youtube.com') || l.url_iframe.includes('image.tmdb.org')));
 });
 
 
