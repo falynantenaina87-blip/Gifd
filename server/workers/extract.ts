@@ -34,7 +34,7 @@ function loadConfig(): WorkerRuntimeConfig {
     1,
     300,
   );
-  const concurrency = parseNum(getArgValue('concurrency') ?? process.env.CONCURRENCY, 35, 1, 50);
+  const concurrency = parseNum(getArgValue('concurrency') ?? process.env.CONCURRENCY, 25, 1, 50);
   const playwrightFallback = parseBooleanFlag(
     getArgValue('playwright-fallback') ?? process.env.PLAYWRIGHT_FALLBACK,
     true,
@@ -361,17 +361,20 @@ async function runExtractionBatch(): Promise<void> {
 
       totals.processed += 1;
 
-      if (
-        result.blockedReason === 'cloudflare' ||
-        result.blockedReason === 'forbidden' ||
-        result.blockedReason === 'rate_limit'
-      ) {
+      const isFatalPageBlock =
+        result.httpStatus === 403 ||
+        result.httpStatus === 429 ||
+        result.httpStatus === 503 ||
+        (result.blockedReason === 'cloudflare' && (result.httpStatus === null || result.httpStatus !== 200));
+
+      if (isFatalPageBlock) {
         consecutiveBlocks += 1;
-        if (consecutiveBlocks > 10 && !circuitBroken) {
-          circuitBroken = true;
-          console.error(
-            `[Extract] Coupe-circuit déclenché : ${consecutiveBlocks} blocages consécutifs (403/429/Cloudflare).`,
+        if (consecutiveBlocks >= 12) {
+          console.warn(
+            `[Extract] Ralentissement Cloudflare/429 détecté (${consecutiveBlocks} blocages consécutifs). Pause de courtoisie de 15s pour laisser le site respirer...`,
           );
+          await new Promise((resolve) => setTimeout(resolve, 15000));
+          consecutiveBlocks = 0;
         }
       } else {
         consecutiveBlocks = 0;

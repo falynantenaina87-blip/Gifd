@@ -12,9 +12,9 @@ on:
         required: false
         default: "40"
       concurrency:
-        description: "Nombre de workers HTTP parallèles (défaut 35, max 50)"
+        description: "Nombre de workers HTTP parallèles (défaut 25, max 50)"
         required: false
-        default: "35"
+        default: "25"
       playwright_fallback:
         description: "Activer le fallback Playwright Chromium (true/false)"
         required: false
@@ -40,7 +40,7 @@ on:
         required: false
         default: "1"
   schedule:
-    - cron: "0 */4 * * *"
+    - cron: "*/30 * * * *"
 
 concurrency:
   group: mediaindex-scrape-batch-${{ inputs.shard_index || '0' }}-${{ inputs.shard_total || '1' }}
@@ -50,6 +50,9 @@ jobs:
   scrape-batch:
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 50
+    permissions:
+      contents: write
+      actions: write
 
     steps:
       - name: Récupérer le dépôt
@@ -92,9 +95,18 @@ jobs:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           BATCH_LIMIT: ${{ inputs.batch_limit || '1500' }}
           MAX_DURATION_MINUTES: ${{ inputs.max_minutes || '40' }}
-          CONCURRENCY: ${{ inputs.concurrency || '35' }}
+          CONCURRENCY: ${{ inputs.concurrency || '25' }}
           PLAYWRIGHT_FALLBACK: ${{ inputs.playwright_fallback || 'true' }}
           MOVIES_ONLY: ${{ inputs.movies_only || 'true' }}
           SHARD_INDEX: ${{ inputs.shard_index || '0' }}
           SHARD_TOTAL: ${{ inputs.shard_total || '1' }}
         run: npm run worker:extract
+
+      - name: Enchaîner automatiquement vers le lot suivant
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "[Auto-loop] Programmation du lot suivant pour continuer sans interruption..."
+          gh workflow run scrape-batch.yml --ref "${{ github.ref_name }}" || true

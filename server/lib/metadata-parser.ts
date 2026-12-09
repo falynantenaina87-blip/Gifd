@@ -97,9 +97,10 @@ function formatEpisodeCode(saison: number, episode: number): string | null {
 export function detectCloudflareChallenge(html: string, status?: number | null): boolean {
   const lower = html.toLowerCase();
   if (
-    lower.includes('just a moment...') ||
-    lower.includes('attention required! | cloudflare') ||
-    lower.includes('/cdn-cgi/challenge-platform')
+    lower.includes('<title>just a moment...</title>') ||
+    lower.includes('<title>attention required! | cloudflare</title>') ||
+    (lower.includes('just a moment...') && !lower.includes('</h1>') && !lower.includes('</article>')) ||
+    (lower.includes('attention required!') && lower.includes('cloudflare') && !lower.includes('</h1>'))
   ) {
     return true;
   }
@@ -107,7 +108,8 @@ export function detectCloudflareChallenge(html: string, status?: number | null):
     (status === 403 || status === 503) &&
     (lower.includes('cloudflare') ||
       lower.includes('challenges.cloudflare.com') ||
-      lower.includes('cf-turnstile'))
+      lower.includes('cf-turnstile') ||
+      lower.includes('/cdn-cgi/challenge-platform'))
   ) {
     return true;
   }

@@ -79,7 +79,12 @@ export class PlaywrightPool {
       this.browser = await chromium.launch({
         headless: true,
         proxy,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+        args: [
+          '--no-sandbox',
+          '--disable-setuid-sandbox',
+          '--disable-dev-shm-usage',
+          '--disable-blink-features=AutomationControlled',
+        ],
       });
     }
     return this.browser;
@@ -103,6 +108,14 @@ export class PlaywrightPool {
         userAgent,
         locale: 'fr-FR',
         viewport: { width: 1280, height: 800 },
+      });
+
+      await context.addInitScript(() => {
+        try {
+          Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+        } catch {
+          // ignore
+        }
       });
 
       const parsedUrl = new URL(targetUrl);
@@ -896,28 +909,55 @@ export async function extractMediaPage(
   if (parsed.isDleSite && parsed.hints.pid) {
     const filmApiUrl = `${sourceOrigin}/engine/ajax/film_api.php?id=${encodeURIComponent(parsed.hints.pid)}`;
     diagnostics.resolveUrl = filmApiUrl;
-    const apiStarted = Date.now();
-    try {
-      const apiRes = await fetchImpl(filmApiUrl, {
+    let apiRes: Response | null = null;
+    let apiRawText = '';
+
+    const fetchFilmApi = async (attempt: number) => {
+      const callStarted = Date.now();
+      const res = await fetchImpl(filmApiUrl, {
         headers: {
           ...buildHeaders(filmApiUrl, cookie, userAgent, parsedUrl.toString()),
           'X-Requested-With': 'XMLHttpRequest',
         },
         signal: AbortSignal.timeout(playTimeoutMs),
       });
-      diagnostics.resolveStatus = apiRes.status;
+      const txt = await res.text().catch(() => '');
       apiCalls.push({
         method: 'GET',
         url: filmApiUrl,
-        status: apiRes.status,
-        durationMs: Date.now() - apiStarted,
-        note: 'dle-film-api',
+        status: res.status,
+        durationMs: Date.now() - callStarted,
+        note: attempt > 1 ? `dle-film-api-retry-${attempt}` : 'dle-film-api',
       });
+      return { res, txt };
+    };
 
-      const apiRawText = await apiRes.text().catch(() => '');
-      diagnostics.resolveBodySnippet = apiRawText.replace(/\s+/g, ' ').trim().slice(0, 240) || null;
+    try {
+      try {
+        const firstTry = await fetchFilmApi(1);
+        apiRes = firstTry.res;
+        apiRawText = firstTry.txt;
+      } catch {
+        // En cas de timeout temporaire, retenter une fois après 1 seconde
+        await new Promise((r) => setTimeout(r, 1000));
+        const retryTry = await fetchFilmApi(2);
+        apiRes = retryTry.res;
+        apiRawText = retryTry.txt;
+      }
 
-      if (apiRes.ok && apiRawText) {
+      if (apiRes && (apiRes.status === 403 || apiRes.status === 429) && !apiRawText.startsWith('{')) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const retryTry = await fetchFilmApi(2);
+        apiRes = retryTry.res;
+        apiRawText = retryTry.txt;
+      }
+
+      if (apiRes) {
+        diagnostics.resolveStatus = apiRes.status;
+        diagnostics.resolveBodySnippet = apiRawText.replace(/\s+/g, ' ').trim().slice(0, 240) || null;
+      }
+
+      if (apiRes && apiRes.ok && apiRawText) {
         const candidates: Array<{ url: string; label: string; lang: string; quality: string }> = [];
         const trimmed = apiRawText.trim();
         if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
@@ -1433,13 +1473,42 @@ export async function extractMediaPage(
           }
         });
 
-        await page.goto(parsedUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 25000 });
+        await page.goto(parsedUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 30000 });
 
-        // Attendre que le popup VIP ou les boutons /resolve / DLE apparaissent (sans matcher #trailer-iframe)
+        // Si une vérification Cloudflare est en cours ("Just a moment..."), attendre qu'elle passe (jusqu'à 18s)
+        const isCfChallenge = await page
+          .evaluate(() => {
+            const t = (document.title || '').toLowerCase();
+            return (
+              t.includes('just a moment') ||
+              t.includes('attention required') ||
+              Boolean(document.querySelector('.cf-browser-verification, #challenge-running, #cf-turnstile'))
+            );
+          })
+          .catch(() => false);
+
+        if (isCfChallenge) {
+          await page
+            .waitForFunction(
+              () => {
+                const t = (document.title || '').toLowerCase();
+                return (
+                  !t.includes('just a moment') &&
+                  !t.includes('attention required') &&
+                  !document.querySelector('.cf-browser-verification, #challenge-running')
+                );
+              },
+              { timeout: 18000 },
+            )
+            .catch(() => {});
+          await page.waitForTimeout(1000);
+        }
+
+        // Attendre que le popup VIP ou les boutons /resolve / DLE apparaissent (jusqu'à 12s)
         await page
           .waitForSelector(
             'button#cf-vip-ok, #cf-vip-ok, .cfp-item, .cfp-menu-btn, .dooplay_player_option, button.player-option, .player-option, button.play-button, iframe[src]:not([id*="trailer"])',
-            { timeout: 4000 },
+            { timeout: 12000 },
           )
           .catch(() => {});
 
@@ -1454,7 +1523,7 @@ export async function extractMediaPage(
         await page
           .waitForSelector(
             '.cfp-item, .cfp-menu-btn, .dooplay_player_option, button.player-option, .player-option, button.play-button, iframe[src]:not([id*="trailer"])',
-            { timeout: 3000 },
+            { timeout: 6000 },
           )
           .catch(() => {});
 
@@ -1484,10 +1553,10 @@ export async function extractMediaPage(
             await page.waitForTimeout(50);
           }
 
-          // Si /protect/embed.php (Turnstile) vient de s'ouvrir et aucun lecteur final n'est encore arrivé, attendre jusqu'à 9s (max 2 fois par page)
+          // Si /protect/embed.php (Turnstile) vient de s'ouvrir et aucun lecteur final n'est encore arrivé, attendre jusqu'à 16s (max 2 fois par page)
           if (sawProtectChallenge && finalFrameSignalSeq === prevFinalSeq && turnstileWaitsUsed < 2) {
             turnstileWaitsUsed += 1;
-            const turnstileDeadline = Date.now() + 9000;
+            const turnstileDeadline = Date.now() + 16000;
             while (Date.now() < turnstileDeadline) {
               if (finalFrameSignalSeq > prevFinalSeq) return;
               await page.waitForTimeout(250);
