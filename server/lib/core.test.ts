@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extractMediaPage } from '../extractor';
+import { extractMediaPage, parseProxyConfig } from '../extractor';
 import { detectCloudflareChallenge, parseHtmlPage } from './metadata-parser';
 import { createSampleFetch } from './sample-fixtures';
+import {
+  buildCandidateSitemapUrls,
+  extractRobotsSitemaps,
+  looksLikeXmlSitemap,
+} from './sitemap-helpers';
 import { validateExternalHttpUrl } from './ssrf';
 import { decodeAtobCalls, extractEmbedUrlsFromScriptOrHtml, unpackDeanEdwards } from './unpacker';
 import {
@@ -130,3 +135,33 @@ test('extractMediaPage executes end-to-end sample scenarios cleanly', async () =
   assert.ok(epRes.lecteurs.some((l) => l.url_iframe === 'https://filemoon.sx/e/arcane103vostfr'));
   assert.ok(epRes.lecteurs.some((l) => l.url_iframe === 'https://voe.sx/e/arcane103vostfr'));
 });
+
+test('sitemap-helpers parse robots.txt, detect XML vs Cloudflare HTML, and build candidates', () => {
+  const robots = `
+    User-agent: *
+    Disallow: /wp-admin/
+    Sitemap: https://coflix.red/custom-sitemap.xml # comment
+    Sitemap: /secondary-sitemap.xml
+  `;
+  const found = extractRobotsSitemaps(robots, 'https://coflix.red');
+  assert.deepEqual(found, [
+    'https://coflix.red/custom-sitemap.xml',
+    'https://coflix.red/secondary-sitemap.xml',
+  ]);
+
+  assert.equal(looksLikeXmlSitemap('<?xml version="1.0"?><sitemapindex></sitemapindex>', 'application/xml'), true);
+  assert.equal(looksLikeXmlSitemap('<!doctype html><title>Just a moment...</title>', 'text/html'), false);
+  assert.equal(looksLikeXmlSitemap('error code: 1005', 'text/plain'), false);
+
+  const candidates = buildCandidateSitemapUrls(new URL('https://coflix.red/'), found);
+  assert.equal(candidates[0], 'https://coflix.red/custom-sitemap.xml');
+  assert.ok(candidates.includes('https://coflix.red/sitemap_index.xml'));
+
+  const proxy = parseProxyConfig('http://user1:pass%232@proxy.example.com:8080');
+  assert.deepEqual(proxy, {
+    server: 'http://proxy.example.com:8080',
+    username: 'user1',
+    password: 'pass#2',
+  });
+});
+

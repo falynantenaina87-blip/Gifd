@@ -41,6 +41,24 @@ interface ResolvedPlayItem {
   index: string | null;
 }
 
+export function parseProxyConfig(
+  rawProxy = process.env.SOURCE_PROXY_URL ?? process.env.HTTPS_PROXY ?? '',
+): { server: string; username?: string; password?: string } | undefined {
+  const trimmed = rawProxy.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    const config: { server: string; username?: string; password?: string } = {
+      server: `${parsed.protocol}//${parsed.hostname}${parsed.port ? `:${parsed.port}` : ''}`,
+    };
+    if (parsed.username) config.username = decodeURIComponent(parsed.username);
+    if (parsed.password) config.password = decodeURIComponent(parsed.password);
+    return config;
+  } catch {
+    return { server: trimmed };
+  }
+}
+
 export class PlaywrightPool {
   private browser: Browser | null = null;
   private maxConcurrency: number;
@@ -54,8 +72,10 @@ export class PlaywrightPool {
   private async getBrowser(): Promise<Browser> {
     if (!this.browser) {
       const { chromium } = await import('playwright');
+      const proxy = parseProxyConfig();
       this.browser = await chromium.launch({
         headless: true,
+        proxy,
         args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
       });
     }

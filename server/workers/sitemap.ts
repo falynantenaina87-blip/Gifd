@@ -1,9 +1,24 @@
 import 'dotenv/config';
-import { DEFAULT_USER_AGENT } from '../extractor';
+import { gunzipSync } from 'node:zlib';
+import { DEFAULT_USER_AGENT, PlaywrightPool } from '../extractor';
+import { detectCloudflareChallenge } from '../lib/metadata-parser';
+import {
+  buildCandidateSitemapUrls,
+  extractRobotsSitemaps,
+  looksLikeXmlSitemap,
+} from '../lib/sitemap-helpers';
 import { validateExternalHttpUrl } from '../lib/ssrf';
-import { createSupabaseAdminClient, upsertSitemapBatch } from '../lib/supabase';
+import {
+  createSupabaseAdminClient,
+  sendAlertWebhook,
+  upsertSitemapBatch,
+} from '../lib/supabase';
 import { isEditorialOrIgnoredUrl, shouldProcessSitemapUrl } from '../lib/url-filters';
-import { parseSitemapStream } from '../lib/xml-stream';
+import {
+  type ParsedSitemapResult,
+  parseSitemapStream,
+  parseSitemapString,
+} from '../lib/xml-stream';
 
 function getCliArg(name: string): string | undefined {
   const prefix = `--${name}=`;
@@ -11,40 +26,246 @@ function getCliArg(name: string): string | undefined {
   return match ? match.slice(prefix.length) : undefined;
 }
 
-async function fetchXmlStream(url: string, cookie: string, userAgent: string): Promise<Response | null> {
-  validateExternalHttpUrl(url);
-  const headers: Record<string, string> = {
-    'User-Agent': userAgent,
-    'Accept-Language': 'fr-FR,fr;q=0.9,en-US;q=0.8',
-    Accept: 'application/xml,text/xml,*/*;q=0.8',
-  };
-  if (cookie.trim()) {
-    headers.Cookie = cookie.trim();
-  }
-
-  const res = await fetch(url, {
-    headers,
-    redirect: 'follow',
-    signal: AbortSignal.timeout(25000),
-  });
-
-  if (!res.ok || !res.body) {
-    return null;
-  }
-  return res;
+interface HttpAttemptResult {
+  ok: boolean;
+  status: number | null;
+  serverHeader: string;
+  contentType: string;
+  blockedByCloudflare: boolean;
+  diagnostic: string;
+  stream: ReadableStream<Uint8Array> | null;
+  parsedText?: string;
 }
 
 function getXmlStreamFromResponse(url: string, res: Response): ReadableStream<Uint8Array> | null {
   if (!res.body) return null;
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const isRawGzip =
-    (url.toLowerCase().endsWith('.gz') || contentType.includes('application/x-gzip') || contentType.includes('application/gzip')) &&
+    (url.toLowerCase().endsWith('.gz') ||
+      contentType.includes('application/x-gzip') ||
+      contentType.includes('application/gzip')) &&
     !res.headers.get('content-encoding');
 
   if (isRawGzip && typeof DecompressionStream !== 'undefined') {
     return res.body.pipeThrough(new DecompressionStream('gzip'));
   }
   return res.body;
+}
+
+async function fetchHttpText(
+  url: string,
+  origin: string,
+  cookie: string,
+  userAgent: string,
+): Promise<{ ok: boolean; status: number | null; body: string; diagnostic: string }> {
+  validateExternalHttpUrl(url);
+  const headers: Record<string, string> = {
+    'User-Agent': userAgent,
+    'Accept-Language': 'fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7',
+    Accept: 'text/plain,application/xml,text/xml,*/*;q=0.8',
+    Referer: `${origin}/`,
+    'Cache-Control': 'no-cache',
+  };
+  if (cookie.trim()) {
+    headers.Cookie = cookie.trim();
+  }
+
+  try {
+    const res = await fetch(url, {
+      headers,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(20000),
+    });
+    const serverHeader = res.headers.get('server') ?? '';
+    const body = await res.text();
+    if (!res.ok) {
+      const snippet = body.replace(/\s+/g, ' ').trim().slice(0, 140);
+      return {
+        ok: false,
+        status: res.status,
+        body,
+        diagnostic: `HTTP ${res.status}${serverHeader ? ` (${serverHeader})` : ''}${snippet ? ` : ${snippet}` : ''}`,
+      };
+    }
+    return { ok: true, status: res.status, body, diagnostic: `HTTP ${res.status}` };
+  } catch (err) {
+    return {
+      ok: false,
+      status: null,
+      body: '',
+      diagnostic: `Erreur réseau : ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+async function tryFetchXmlHttp(
+  url: string,
+  origin: string,
+  cookie: string,
+  userAgent: string,
+): Promise<HttpAttemptResult> {
+  validateExternalHttpUrl(url);
+  const headers: Record<string, string> = {
+    'User-Agent': userAgent,
+    'Accept-Language': 'fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7',
+    Accept: 'application/xml,text/xml,application/xhtml+xml,*/*;q=0.8',
+    Referer: `${origin}/`,
+    'Cache-Control': 'no-cache',
+  };
+  if (cookie.trim()) {
+    headers.Cookie = cookie.trim();
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(25000),
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      status: null,
+      serverHeader: '',
+      contentType: '',
+      blockedByCloudflare: false,
+      diagnostic: `Erreur réseau : ${err instanceof Error ? err.message : String(err)}`,
+      stream: null,
+    };
+  }
+
+  const serverHeader = res.headers.get('server') ?? '';
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => '');
+    const snippet = errBody.replace(/\s+/g, ' ').trim().slice(0, 140);
+    const blockedByCloudflare =
+      detectCloudflareChallenge(errBody, res.status) ||
+      serverHeader.toLowerCase().includes('cloudflare');
+
+    return {
+      ok: false,
+      status: res.status,
+      serverHeader,
+      contentType,
+      blockedByCloudflare,
+      diagnostic: `HTTP ${res.status}${serverHeader ? ` (${serverHeader})` : ''}${snippet ? ` : ${snippet}` : ''}`,
+      stream: null,
+    };
+  }
+
+  // Si ce n'est pas un .gz, vérifier un premier aperçu texte pour éviter d'accepter une page HTML de challenge
+  const isGzip =
+    url.toLowerCase().endsWith('.gz') ||
+    contentType.includes('application/x-gzip') ||
+    contentType.includes('application/gzip');
+
+  if (!isGzip) {
+    const text = await res.text();
+    if (!looksLikeXmlSitemap(text, contentType)) {
+      const blockedByCloudflare =
+        detectCloudflareChallenge(text, res.status) ||
+        serverHeader.toLowerCase().includes('cloudflare');
+      const snippet = text.replace(/\s+/g, ' ').trim().slice(0, 140);
+      return {
+        ok: false,
+        status: res.status,
+        serverHeader,
+        contentType,
+        blockedByCloudflare,
+        diagnostic: `HTTP ${res.status} non-XML (${contentType || 'unknown'})${snippet ? ` : ${snippet}` : ''}`,
+        stream: null,
+      };
+    }
+
+    return {
+      ok: true,
+      status: res.status,
+      serverHeader,
+      contentType,
+      blockedByCloudflare: false,
+      diagnostic: `HTTP ${res.status}`,
+      stream: null,
+      parsedText: text,
+    };
+  }
+
+  return {
+    ok: true,
+    status: res.status,
+    serverHeader,
+    contentType,
+    blockedByCloudflare: false,
+    diagnostic: `HTTP ${res.status} (gzip)`,
+    stream: getXmlStreamFromResponse(url, res),
+  };
+}
+
+async function tryFetchXmlPlaywright(
+  pool: PlaywrightPool,
+  url: string,
+  cookie: string,
+  userAgent: string,
+): Promise<{ ok: boolean; xmlText: string; diagnostic: string }> {
+  validateExternalHttpUrl(url);
+  try {
+    return await pool.withPage(url, cookie, userAgent, async (page) => {
+      const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 25000 });
+      let status = response?.status() ?? null;
+      let rawBuffer = response ? await response.body().catch(() => null) : null;
+
+      if (url.toLowerCase().endsWith('.gz') && rawBuffer) {
+        try {
+          const unzipped = gunzipSync(rawBuffer).toString('utf8');
+          if (looksLikeXmlSitemap(unzipped)) {
+            return { ok: true, xmlText: unzipped, diagnostic: `Playwright HTTP ${status ?? 200} (gzip)` };
+          }
+        } catch {
+          // Fall through to text inspection
+        }
+      }
+
+      let bodyText = rawBuffer ? rawBuffer.toString('utf8') : await page.content();
+
+      // Si challenge JS Cloudflare temporaire, attendre un éventuel auto-refresh
+      if (detectCloudflareChallenge(bodyText, status)) {
+        await page.waitForTimeout(5500);
+        bodyText = await page.content();
+      }
+
+      if (looksLikeXmlSitemap(bodyText)) {
+        return { ok: true, xmlText: bodyText, diagnostic: `Playwright HTTP ${status ?? 200}` };
+      }
+
+      // Certains navigateurs enveloppent le XML dans un arbre HTML (#webkit-xml-viewer-source-xml)
+      const extractedXml = await page
+        .evaluate(() => {
+          const viewer = document.querySelector('#webkit-xml-viewer-source-xml');
+          if (viewer) return viewer.innerHTML;
+          return document.body?.innerText ?? '';
+        })
+        .catch(() => '');
+
+      if (looksLikeXmlSitemap(extractedXml)) {
+        return { ok: true, xmlText: extractedXml, diagnostic: `Playwright XML Viewer (${status ?? 200})` };
+      }
+
+      const snippet = bodyText.replace(/\s+/g, ' ').trim().slice(0, 140);
+      return {
+        ok: false,
+        xmlText: '',
+        diagnostic: `Playwright HTTP ${status ?? 'N/A'}${snippet ? ` : ${snippet}` : ''}`,
+      };
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      xmlText: '',
+      diagnostic: `Playwright erreur : ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
 }
 
 async function runSitemapDiscovery(): Promise<void> {
@@ -57,99 +278,183 @@ async function runSitemapDiscovery(): Promise<void> {
   const origin = baseUrl.origin;
   const cookie = process.env.SOURCE_COOKIE ?? '';
   const userAgent = process.env.SOURCE_USER_AGENT ?? DEFAULT_USER_AGENT;
+  const pwRaw = (process.env.PLAYWRIGHT_FALLBACK ?? 'true').toLowerCase();
+  const playwrightFallback = pwRaw !== 'false' && pwRaw !== '0' && pwRaw !== 'no';
   const supabase = createSupabaseAdminClient();
 
-  const candidateIndexPaths = ['/sitemap_index.xml', '/sitemap.xml', '/wp-sitemap.xml'];
-  let rootResponse: Response | null = null;
-  let rootSitemapUrl = '';
-
-  for (const pathSuffix of candidateIndexPaths) {
-    const candidate = `${origin}${pathSuffix}`;
-    console.log(`[Sitemap] Tentative de lecture : ${candidate}`);
-    rootResponse = await fetchXmlStream(candidate, cookie, userAgent);
-    if (rootResponse) {
-      rootSitemapUrl = candidate;
-      break;
-    }
-  }
-
-  const rootBody = rootResponse ? getXmlStreamFromResponse(rootSitemapUrl, rootResponse) : null;
-  if (!rootResponse || !rootBody) {
-    throw new Error(`Aucun sitemap valide trouvé sur ${origin} (${candidateIndexPaths.join(', ')})`);
-  }
-
-  console.log(`[Sitemap] Sitemap racine détecté : ${rootSitemapUrl}`);
-  const rootParsed = await parseSitemapStream(rootBody);
-
-  const childSitemaps: string[] = [];
-  const directItems: Array<{ loc: string; lastmod: string | null }> = [];
-
-  if (rootParsed.kind === 'index') {
-    for (const item of rootParsed.items) {
-      if (shouldProcessSitemapUrl(item.loc)) {
-        childSitemaps.push(item.loc);
-      } else {
-        console.log(`[Sitemap] Ignoré (non-média) : ${item.loc}`);
-      }
+  // 1. Découvrir les sitemaps déclarés dans /robots.txt si disponibles
+  let robotsSitemaps: string[] = [];
+  const robotsAttempt = await fetchHttpText(`${origin}/robots.txt`, origin, cookie, userAgent);
+  if (robotsAttempt.ok) {
+    robotsSitemaps = extractRobotsSitemaps(robotsAttempt.body, origin);
+    if (robotsSitemaps.length > 0) {
+      console.log(`[Sitemap] robots.txt indique ${robotsSitemaps.length} sitemap(s).`);
     }
   } else {
-    for (const item of rootParsed.items) {
-      if (!isEditorialOrIgnoredUrl(item.loc)) {
-        directItems.push(item);
-      }
-    }
+    console.log(`[Sitemap] robots.txt inaccessible (${robotsAttempt.diagnostic}).`);
   }
 
-  let totalDiscovered = 0;
-  let totalInserted = 0;
-  let totalUpdated = 0;
-  let totalSkipped = 0;
+  const candidateUrls = buildCandidateSitemapUrls(baseUrl, robotsSitemaps);
+  const attemptDiagnostics: string[] = [];
 
-  const flushBatch = async (batch: Array<{ loc: string; lastmod: string | null }>) => {
-    if (batch.length === 0) return;
-    const stats = await upsertSitemapBatch(supabase, batch);
-    totalInserted += stats.inserted;
-    totalUpdated += stats.updated;
-    totalSkipped += stats.skippedUnchanged;
-    totalDiscovered += batch.length;
+  let rootParsed: ParsedSitemapResult | null = null;
+  let rootSitemapUrl = '';
+  let preferPlaywright = false;
+  let pwPool: PlaywrightPool | null = null;
+
+  const ensurePool = () => {
+    if (!pwPool) pwPool = new PlaywrightPool(2);
+    return pwPool;
   };
 
-  // Si le sitemap racine était directement un urlset
-  for (let i = 0; i < directItems.length; i += 500) {
-    await flushBatch(directItems.slice(i, i + 500));
-  }
-
-  // Traiter chaque sitemap enfant en streaming avec lots de 500
-  for (const childUrl of childSitemaps) {
-    console.log(`[Sitemap] Streaming de : ${childUrl}`);
-    const childRes = await fetchXmlStream(childUrl, cookie, userAgent);
-    const childBody = childRes ? getXmlStreamFromResponse(childUrl, childRes) : null;
-    if (!childRes || !childBody) {
-      console.warn(`[Sitemap] Impossible de lire ${childUrl}, ignoré.`);
-      continue;
-    }
-
-    let buffer: Array<{ loc: string; lastmod: string | null }> = [];
-    await parseSitemapStream(childBody, async (item, kind) => {
-      if (kind !== 'urlset') return;
-      if (isEditorialOrIgnoredUrl(item.loc)) return;
-
-      buffer.push(item);
-      if (buffer.length >= 500) {
-        const chunk = buffer;
-        buffer = [];
-        await flushBatch(chunk);
+  try {
+    // 2. Essai HTTP direct sur toutes les URLs candidates
+    for (const candidate of candidateUrls) {
+      console.log(`[Sitemap] Tentative HTTP : ${candidate}`);
+      const attempt = await tryFetchXmlHttp(candidate, origin, cookie, userAgent);
+      if (attempt.ok) {
+        rootSitemapUrl = candidate;
+        rootParsed = attempt.parsedText
+          ? await parseSitemapString(attempt.parsedText)
+          : await parseSitemapStream(attempt.stream!);
+        break;
       }
-    });
+      console.warn(`[Sitemap] Échec HTTP sur ${candidate} -> ${attempt.diagnostic}`);
+      attemptDiagnostics.push(`${candidate} => ${attempt.diagnostic}`);
+    }
 
-    if (buffer.length > 0) {
-      await flushBatch(buffer);
+    // 3. Fallback Playwright Chromium si HTTP bloqué (403 Cloudflare, TLS fingerprint, challenge)
+    if (!rootParsed && playwrightFallback) {
+      console.log('[Sitemap] Bascule sur Playwright Chromium pour tenter la lecture du sitemap...');
+      const pool = ensurePool();
+      for (const candidate of candidateUrls) {
+        console.log(`[Sitemap] Tentative Playwright : ${candidate}`);
+        const pwAttempt = await tryFetchXmlPlaywright(pool, candidate, cookie, userAgent);
+        if (pwAttempt.ok) {
+          rootSitemapUrl = candidate;
+          rootParsed = await parseSitemapString(pwAttempt.xmlText);
+          preferPlaywright = true;
+          break;
+        }
+        console.warn(`[Sitemap] Échec Playwright sur ${candidate} -> ${pwAttempt.diagnostic}`);
+        attemptDiagnostics.push(`[PW] ${candidate} => ${pwAttempt.diagnostic}`);
+      }
+    }
+
+    if (!rootParsed) {
+      const summary = attemptDiagnostics.slice(0, 6).join(' | ');
+      const message =
+        `Aucun sitemap valide trouvé sur ${origin}. ` +
+        `Vérifiez SOURCE_BASE_URL, SOURCE_COOKIE/SOURCE_USER_AGENT (Cloudflare peut bloquer les IP datacenter GitHub Actions, ex. code 1005) ou configurez SOURCE_PROXY_URL. ` +
+        `Détails : ${summary}`;
+      await sendAlertWebhook('Échec découverte Sitemap', {
+        Source: origin,
+        Diagnostics: summary,
+      });
+      throw new Error(message);
+    }
+
+    console.log(`[Sitemap] Sitemap racine détecté : ${rootSitemapUrl}`);
+
+    const childSitemaps: string[] = [];
+    const directItems: Array<{ loc: string; lastmod: string | null }> = [];
+
+    if (rootParsed.kind === 'index') {
+      for (const item of rootParsed.items) {
+        if (shouldProcessSitemapUrl(item.loc)) {
+          childSitemaps.push(item.loc);
+        } else {
+          console.log(`[Sitemap] Ignoré (non-média) : ${item.loc}`);
+        }
+      }
+    } else {
+      for (const item of rootParsed.items) {
+        if (!isEditorialOrIgnoredUrl(item.loc)) {
+          directItems.push(item);
+        }
+      }
+    }
+
+    let totalDiscovered = 0;
+    let totalInserted = 0;
+    let totalUpdated = 0;
+    let totalSkipped = 0;
+
+    const flushBatch = async (batch: Array<{ loc: string; lastmod: string | null }>) => {
+      if (batch.length === 0) return;
+      const stats = await upsertSitemapBatch(supabase, batch);
+      totalInserted += stats.inserted;
+      totalUpdated += stats.updated;
+      totalSkipped += stats.skippedUnchanged;
+      totalDiscovered += batch.length;
+    };
+
+    for (let i = 0; i < directItems.length; i += 500) {
+      await flushBatch(directItems.slice(i, i + 500));
+    }
+
+    for (const childUrl of childSitemaps) {
+      console.log(`[Sitemap] Streaming de : ${childUrl}`);
+
+      let childParsedStreamed = false;
+      if (!preferPlaywright) {
+        const childAttempt = await tryFetchXmlHttp(childUrl, origin, cookie, userAgent);
+        if (childAttempt.ok) {
+          let buffer: Array<{ loc: string; lastmod: string | null }> = [];
+          if (childAttempt.parsedText) {
+            const parsed = await parseSitemapString(childAttempt.parsedText);
+            for (const item of parsed.items) {
+              if (parsed.kind === 'urlset' && !isEditorialOrIgnoredUrl(item.loc)) {
+                buffer.push(item);
+                if (buffer.length >= 500) {
+                  await flushBatch(buffer.splice(0, 500));
+                }
+              }
+            }
+          } else if (childAttempt.stream) {
+            await parseSitemapStream(childAttempt.stream, async (item, kind) => {
+              if (kind !== 'urlset' || isEditorialOrIgnoredUrl(item.loc)) return;
+              buffer.push(item);
+              if (buffer.length >= 500) {
+                await flushBatch(buffer.splice(0, 500));
+              }
+            });
+          }
+          if (buffer.length > 0) await flushBatch(buffer);
+          childParsedStreamed = true;
+        } else {
+          console.warn(`[Sitemap] Échec HTTP enfant ${childUrl} (${childAttempt.diagnostic})`);
+        }
+      }
+
+      if (!childParsedStreamed && playwrightFallback) {
+        const pwChild = await tryFetchXmlPlaywright(ensurePool(), childUrl, cookie, userAgent);
+        if (pwChild.ok) {
+          const parsed = await parseSitemapString(pwChild.xmlText);
+          let buffer: Array<{ loc: string; lastmod: string | null }> = [];
+          for (const item of parsed.items) {
+            if (parsed.kind === 'urlset' && !isEditorialOrIgnoredUrl(item.loc)) {
+              buffer.push(item);
+              if (buffer.length >= 500) {
+                await flushBatch(buffer.splice(0, 500));
+              }
+            }
+          }
+          if (buffer.length > 0) await flushBatch(buffer);
+        } else {
+          console.warn(`[Sitemap] Impossible de lire ${childUrl} via Playwright (${pwChild.diagnostic}), ignoré.`);
+        }
+      }
+    }
+
+    console.log(
+      `[Sitemap] Terminé. URLs traitées=${totalDiscovered}, nouvelles=${totalInserted}, mises_a_jour=${totalUpdated}, inchangees=${totalSkipped}`,
+    );
+  } finally {
+    if (pwPool) {
+      await pwPool.close();
     }
   }
-
-  console.log(
-    `[Sitemap] Terminé. URLs traitées=${totalDiscovered}, nouvelles=${totalInserted}, mises_a_jour=${totalUpdated}, inchangees=${totalSkipped}`,
-  );
 }
 
 runSitemapDiscovery().catch((err) => {

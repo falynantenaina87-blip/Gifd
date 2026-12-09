@@ -71,6 +71,7 @@ jobs:
           SOURCE_BASE_URL: ${{ secrets.SOURCE_BASE_URL }}
           SOURCE_COOKIE: ${{ secrets.SOURCE_COOKIE }}
           SOURCE_USER_AGENT: ${{ secrets.SOURCE_USER_AGENT }}
+          SOURCE_PROXY_URL: ${{ secrets.SOURCE_PROXY_URL }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           BATCH_LIMIT: ${{ inputs.batch_limit || '1500' }}
           MAX_DURATION_MINUTES: ${{ inputs.max_minutes || '40' }}

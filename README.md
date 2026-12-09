@@ -36,6 +36,7 @@ Dans votre dépôt GitHub, allez dans **Settings → Secrets and variables → A
 | `SOURCE_BASE_URL` | Oui | URL racine du site source (ex. `https://exemple-source.com`). |
 | `SOURCE_COOKIE` | Recommandé | Cookie de session/bypass éventuel (`cf_clearance=...; ...`). |
 | `SOURCE_USER_AGENT` | Optionnel | User-Agent navigateur réaliste (doit correspondre à celui utilisé pour obtenir `SOURCE_COOKIE`). |
+| `SOURCE_PROXY_URL` | Optionnel | Proxy HTTP/SOCKS5 (`http://user:pass@host:port`) utilisé par Playwright si Cloudflare bloque l'IP des runners GitHub Actions (ex. code 1005). |
 | `ALERT_WEBHOOK_URL` | Optionnel | URL de webhook Discord/HTTP pour recevoir une alerte si le coupe-circuit se déclenche. |
 
 ---

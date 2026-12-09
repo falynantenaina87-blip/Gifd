@@ -7,6 +7,14 @@ on:
         description: "URL de base optionnelle du site source (sinon secret SOURCE_BASE_URL)"
         required: false
         default: ""
+      playwright_fallback:
+        description: "Activer le fallback Playwright Chromium si HTTP bloqué (true/false)"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
   schedule:
     - cron: "0 3 * * *"
 
@@ -17,7 +25,7 @@ concurrency:
 jobs:
   sitemap-sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     steps:
       - name: Récupérer le dépôt
@@ -36,6 +44,17 @@ jobs:
             npm install --no-audit --no-fund
           fi
 
+      - name: Mettre en cache les navigateurs Playwright
+        if: ${{ (inputs.playwright_fallback || 'true') == 'true' }}
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package.json') }}
+
+      - name: Installer Chromium Playwright et dépendances système
+        if: ${{ (inputs.playwright_fallback || 'true') == 'true' }}
+        run: npx --no-install playwright install chromium --with-deps
+
       - name: Exécuter la découverte Sitemap
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -43,4 +62,7 @@ jobs:
           SOURCE_BASE_URL: ${{ inputs.base_url || secrets.SOURCE_BASE_URL }}
           SOURCE_COOKIE: ${{ secrets.SOURCE_COOKIE }}
           SOURCE_USER_AGENT: ${{ secrets.SOURCE_USER_AGENT }}
+          SOURCE_PROXY_URL: ${{ secrets.SOURCE_PROXY_URL }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          PLAYWRIGHT_FALLBACK: ${{ inputs.playwright_fallback || 'true' }}
         run: npm run worker:sitemap
