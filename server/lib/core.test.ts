@@ -179,5 +179,17 @@ test('parseCookieHeader and sanitizeCookieHeader strip invalid fields, prefixes,
     { name: 'bad:name', value: 'x' },
   ]);
   assert.equal(sanitizeCookieHeader(jsonExport), 'cf_clearance=tok999');
+
+  const hostAndGa =
+    '__Host-user_session_same_site=1; _ga=GA1.1.1511536274.1796294177; _ga_Y8J8NPBSFW=GS2.1.s1796821226$o2$g1';
+  const hostParsed = parseCookieHeader(hostAndGa, 'coflix.red', 'https://coflix.red');
+  assert.equal(hostParsed.length, 3);
+  assert.deepEqual(hostParsed[0], {
+    name: '__Host-user_session_same_site',
+    value: '1',
+    url: 'https://coflix.red/',
+    secure: true,
+  });
+  assert.equal(hostParsed[2].value, 'GS2.1.s1796821226$o2$g1');
 });
 

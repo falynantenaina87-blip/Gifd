@@ -262,11 +262,15 @@ export function parseCookieHeader(
     if (!VALID_COOKIE_VALUE_RE.test(value)) continue;
 
     if (originUrl) {
+      const isHttps = originUrl.startsWith('https://');
+      if (!isHttps && (/^__Host-/i.test(name) || /^__Secure-/i.test(name))) {
+        continue;
+      }
       seen.set(name, {
         name,
         value,
         url: `${originUrl.replace(/\/+$/, '')}/`,
-        secure: originUrl.startsWith('https://') ? true : undefined,
+        secure: isHttps ? true : undefined,
       });
     } else {
       seen.set(name, {
