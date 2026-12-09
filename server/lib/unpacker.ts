@@ -63,9 +63,9 @@ export function decodeAtobCalls(input: string): string[] {
 export function extractEmbedUrlsFromScriptOrHtml(content: string, baseUrl?: string): string[] {
   const candidates = new Set<string>();
 
-  // 1. Tenter de déballer les blocs P.A.C.K.E.R.
+  // 1. Tenter de déballer les blocs P.A.C.K.E.R. et déséchapper les \/ (JSON/PHP)
   const unpacked = unpackDeanEdwards(content);
-  const corpus = unpacked ? `${content}\n${unpacked}` : content;
+  const corpus = (unpacked ? `${content}\n${unpacked}` : content).replace(/\\\//g, '/');
 
   // 2. Décoder les appels atob(...)
   for (const decoded of decodeAtobCalls(corpus)) {
@@ -89,10 +89,16 @@ export function extractEmbedUrlsFromScriptOrHtml(content: string, baseUrl?: stri
     candidates.add(m[1]);
   }
 
-  // 5. Sources directes (file: "...", src: "...", url: "...", .m3u8, .mp4)
+  // 5. Sources directes (file: "...", src: "...", url: "...", hls: "...", .m3u8, .mp4)
   const directMediaRegex =
-    /(?:file|src|url|embed|iframe_url|player_url)\s*[:=]\s*['"]((?:https?:)?\/\/[^'"]+|\/wp-json\/[^'"]+)['"]/gi;
+    /(?:file|src|url|embed|embed_url|iframe_url|player_url|hls|stream|link)\s*[:=]\s*['"]((?:https?:)?\/\/[^'"]+|\/wp-json\/[^'"]+)['"]/gi;
   while ((m = directMediaRegex.exec(corpus)) !== null) {
+    candidates.add(m[1]);
+  }
+
+  const coflixHlsOrWrapperRegex =
+    /['"]((?:https?:\/\/[^'"]+)?\/wp-json\/coflix\/v1\/hls\?[^'"]+|(?:https?:\/\/[^'"]+|\/)?(?:embed|video)\.php\?[^'"]+)['"]/gi;
+  while ((m = coflixHlsOrWrapperRegex.exec(corpus)) !== null) {
     candidates.add(m[1]);
   }
 

@@ -72,6 +72,16 @@ export interface ExtractionContextHints {
   playerButtonsCount: number;
 }
 
+export interface ExtractionDiagnostics {
+  htmlTitle: string | null;
+  resolveUrl: string | null;
+  resolveStatus: number | null;
+  resolveBodySnippet: string | null;
+  playwrightTriggered: boolean;
+  playwrightSkipReason: string | null;
+  capturedRequests: string[];
+}
+
 export interface ExtractionResult {
   url: string;
   pageKind: 'film' | 'episode' | 'serie_index' | 'saga_index' | 'ignored' | 'error';
@@ -86,6 +96,7 @@ export interface ExtractionResult {
   apiCalls: ApiCallTrace[];
   warnings: string[];
   durationMs: number;
+  diagnostics?: ExtractionDiagnostics;
 }
 
 export interface WorkerRuntimeConfig {

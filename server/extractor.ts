@@ -16,6 +16,7 @@ import {
 } from './lib/url-filters';
 import type {
   ApiCallTrace,
+  ExtractionDiagnostics,
   ExtractionResult,
   LecteurDraft,
 } from './types';
@@ -311,36 +312,118 @@ function buildHeaders(
   return headers;
 }
 
-function normalizeCoflixResolvePayload(payload: unknown): {
+const RESOLVE_CONTAINER_KEYS = [
+  'servers',
+  'items',
+  'players',
+  'sources',
+  'data',
+  'links',
+  'embeds',
+  'results',
+  'result',
+  'options',
+  'streams',
+  'providers',
+  'mirrors',
+];
+
+const RESOLVE_LANG_KEYS = new Set([
+  'vf',
+  'vostfr',
+  'vff',
+  'vo',
+  'vfq',
+  'multi',
+  'french',
+  'english',
+  'sub',
+]);
+
+function isStrictlyEmptyResolveValue(value: unknown, depth = 0): boolean {
+  if (depth > 5) return false;
+  if (value === null || value === undefined || value === false) return true;
+  if (typeof value === 'string') return value.trim() === '';
+  if (Array.isArray(value)) {
+    return value.length === 0 || value.every((entry) => isStrictlyEmptyResolveValue(entry, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return true;
+    for (const [k, v] of entries) {
+      const lowerKey = k.toLowerCase();
+      if (['ok', 'success', 'status'].includes(lowerKey) && (v === true || v === false || v === 'empty' || v === 200)) {
+        continue;
+      }
+      if (['total', 'count'].includes(lowerKey) && v === 0) {
+        continue;
+      }
+      if (!isStrictlyEmptyResolveValue(v, depth + 1)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
+export function normalizeCoflixResolvePayload(payload: unknown): {
   defaultKey: string | null;
   items: ResolvedPlayItem[];
+  isCanonicalEmpty: boolean;
 } {
   const items: ResolvedPlayItem[] = [];
   let defaultKey: string | null = null;
 
   if (!payload || typeof payload !== 'object') {
-    return { defaultKey, items };
+    return {
+      defaultKey,
+      items,
+      isCanonicalEmpty: isStrictlyEmptyResolveValue(payload),
+    };
   }
 
-  const obj = payload as Record<string, unknown>;
-  if (typeof obj.k === 'string') defaultKey = obj.k;
-  if (typeof obj.key === 'string') defaultKey = obj.key;
+  const pushEntry = (raw: unknown, fallbackLang = '', idxFallback = 0, inheritedKey: string | null = null, keyHintName = '') => {
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (/^https?:\/\/|^\/[^/]/i.test(trimmed)) {
+        items.push({
+          name: keyHintName || detectProvider(trimmed),
+          langue: fallbackLang,
+          qualite: '',
+          url: trimmed,
+          key: inheritedKey ?? defaultKey,
+          index: String(idxFallback),
+        });
+      }
+      return;
+    }
 
-  const pushEntry = (raw: unknown, fallbackLang = '', idxFallback = 0) => {
-    if (!raw || typeof raw !== 'object') return;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
     const item = raw as Record<string, unknown>;
-    const name = String(item.name ?? item.server ?? item.label ?? item.title ?? `Serveur ${idxFallback + 1}`);
+    const name = String(
+      item.name ?? item.server ?? item.label ?? item.title ?? (keyHintName || `Serveur ${idxFallback + 1}`),
+    );
     const langue = String(item.lang ?? item.language ?? item.langue ?? fallbackLang ?? '');
     const qualite = String(item.quality ?? item.qualite ?? '');
     const direct =
       (typeof item.url === 'string' && item.url) ||
       (typeof item.embed === 'string' && item.embed) ||
+      (typeof item.embed_url === 'string' && item.embed_url) ||
       (typeof item.iframe === 'string' && item.iframe) ||
+      (typeof item.iframe_url === 'string' && item.iframe_url) ||
       (typeof item.src === 'string' && item.src) ||
       (typeof item.hls === 'string' && item.hls) ||
+      (typeof item.link === 'string' && item.link) ||
+      (typeof item.file === 'string' && item.file) ||
       null;
 
-    const k = typeof item.k === 'string' ? item.k : typeof item.key === 'string' ? item.key : defaultKey;
+    const k =
+      typeof item.k === 'string'
+        ? item.k
+        : typeof item.key === 'string'
+          ? item.key
+          : inheritedKey ?? defaultKey;
     const i =
       item.i !== undefined && item.i !== null
         ? String(item.i)
@@ -348,36 +431,106 @@ function normalizeCoflixResolvePayload(payload: unknown): {
           ? String(item.index)
           : String(idxFallback);
 
-    items.push({
-      name,
-      langue,
-      qualite,
-      url: direct,
-      key: k,
-      index: i,
-    });
+    const hasPlayerHints =
+      Boolean(direct) ||
+      item.i !== undefined ||
+      item.index !== undefined ||
+      typeof item.k === 'string' ||
+      typeof item.key === 'string' ||
+      typeof item.server === 'string' ||
+      typeof item.name === 'string' ||
+      typeof item.label === 'string';
+
+    if (hasPlayerHints) {
+      items.push({
+        name,
+        langue,
+        qualite,
+        url: direct,
+        key: k,
+        index: i,
+      });
+    }
   };
 
-  if (Array.isArray(payload)) {
-    payload.forEach((entry, idx) => pushEntry(entry, '', idx));
-    return { defaultKey, items };
-  }
-
-  const arrayKeys = ['servers', 'items', 'players', 'sources', 'data', 'links'];
-  for (const key of arrayKeys) {
-    if (Array.isArray(obj[key])) {
-      (obj[key] as unknown[]).forEach((entry, idx) => pushEntry(entry, '', idx));
+  const visit = (node: unknown, fallbackLang = '', inheritedKey: string | null = null, depth = 0): void => {
+    if (!node || depth > 4) return;
+    if (Array.isArray(node)) {
+      node.forEach((entry, idx) => {
+        if (Array.isArray(entry)) {
+          visit(entry, fallbackLang, inheritedKey, depth + 1);
+        } else {
+          pushEntry(entry, fallbackLang, idx, inheritedKey);
+        }
+      });
+      return;
     }
-  }
 
-  // Groupé par langue (ex: { vf: [...], vostfr: [...], vff: [...] })
-  for (const langKey of ['vf', 'vostfr', 'vff', 'vo', 'VF', 'VOSTFR', 'VFF', 'VO']) {
-    if (Array.isArray(obj[langKey])) {
-      (obj[langKey] as unknown[]).forEach((entry, idx) => pushEntry(entry, langKey, idx));
+    if (typeof node !== 'object') return;
+    const rec = node as Record<string, unknown>;
+    const localKey =
+      typeof rec.k === 'string'
+        ? rec.k
+        : typeof rec.key === 'string'
+          ? rec.key
+          : inheritedKey;
+    if (localKey && !defaultKey) {
+      defaultKey = localKey;
     }
-  }
 
-  return { defaultKey, items };
+    // Si l'objet lui-même représente directement un seul item serveur
+    if (
+      typeof rec.url === 'string' ||
+      typeof rec.embed === 'string' ||
+      typeof rec.embed_url === 'string' ||
+      typeof rec.iframe === 'string' ||
+      typeof rec.hls === 'string'
+    ) {
+      pushEntry(rec, fallbackLang, items.length, localKey);
+    }
+
+    const visitedKeys = new Set<string>();
+    for (const containerKey of RESOLVE_CONTAINER_KEYS) {
+      if (rec[containerKey] !== undefined) {
+        visitedKeys.add(containerKey);
+        visit(rec[containerKey], fallbackLang, localKey, depth + 1);
+      }
+    }
+
+    for (const [k, val] of Object.entries(rec)) {
+      if (visitedKeys.has(k) || val === null || val === undefined) continue;
+      const lowerKey = k.toLowerCase();
+      if (RESOLVE_LANG_KEYS.has(lowerKey)) {
+        if (Array.isArray(val)) {
+          visit(val, k, localKey, depth + 1);
+        } else if (typeof val === 'object') {
+          const innerEntries = Object.entries(val as Record<string, unknown>);
+          innerEntries.forEach(([serverKey, innerVal], idx) => {
+            if (typeof innerVal === 'string' || (innerVal && typeof innerVal === 'object' && !Array.isArray(innerVal))) {
+              pushEntry(innerVal, k, idx, localKey, serverKey);
+            } else {
+              visit(innerVal, k, localKey, depth + 1);
+            }
+          });
+        }
+        continue;
+      }
+
+      if (Array.isArray(val)) {
+        visit(val, fallbackLang, localKey, depth + 1);
+      } else if (typeof val === 'object') {
+        visit(val, fallbackLang, localKey, depth + 1);
+      }
+    }
+  };
+
+  visit(payload, '', null, 0);
+
+  return {
+    defaultKey,
+    items,
+    isCanonicalEmpty: items.length === 0 && isStrictlyEmptyResolveValue(payload),
+  };
 }
 
 async function resolveWrapperChain(
@@ -442,16 +595,23 @@ async function resolveWrapperChain(
 
     const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
     const bodyText = await res.text();
+    const trimmedBody = bodyText.trim();
 
-    if (contentType.includes('application/json')) {
+    if (contentType.includes('application/json') || trimmedBody.startsWith('{')) {
       try {
-        const json = JSON.parse(bodyText) as Record<string, unknown>;
+        const json = JSON.parse(trimmedBody) as Record<string, unknown>;
+        const nested = json.data && typeof json.data === 'object' ? (json.data as Record<string, unknown>) : null;
         const jsonUrl =
           (typeof json.url === 'string' && json.url) ||
           (typeof json.embed === 'string' && json.embed) ||
+          (typeof json.embed_url === 'string' && json.embed_url) ||
           (typeof json.iframe === 'string' && json.iframe) ||
           (typeof json.src === 'string' && json.src) ||
           (typeof json.hls === 'string' && json.hls) ||
+          (typeof json.link === 'string' && json.link) ||
+          (nested && typeof nested.url === 'string' && nested.url) ||
+          (nested && typeof nested.embed === 'string' && nested.embed) ||
+          (nested && typeof nested.hls === 'string' && nested.hls) ||
           null;
         if (jsonUrl) {
           const abs = new URL(jsonUrl, currentUrl).toString();
@@ -462,8 +622,21 @@ async function resolveWrapperChain(
           currentUrl = abs;
           continue;
         }
+        if (typeof json.html === 'string') {
+          const htmlUrls = extractEmbedUrlsFromScriptOrHtml(json.html, currentUrl).filter((u) =>
+            isAllowedPlayerUrl(u),
+          );
+          if (htmlUrls[0]) {
+            hops.push(htmlUrls[0]);
+            if (!isWrapperUrl(htmlUrls[0], sourceOrigin)) {
+              return { finalUrl: htmlUrls[0], hops };
+            }
+            currentUrl = htmlUrls[0];
+            continue;
+          }
+        }
       } catch {
-        // ignore invalid json
+        // ignore invalid json and fall through to HTML/JS extractor
       }
     }
 
@@ -657,6 +830,16 @@ export async function extractMediaPage(
   const playTimeoutMs = Math.min(timeoutMs, 10000);
   let resolveReturnedEmptyList = false;
 
+  const diagnostics: ExtractionDiagnostics = {
+    htmlTitle: parsed.htmlTitle,
+    resolveUrl: null,
+    resolveStatus: null,
+    resolveBodySnippet: null,
+    playwrightTriggered: false,
+    playwrightSkipReason: null,
+    capturedRequests: [],
+  };
+
   await mapPoolSettled(parsed.wrapperUrls, 6, async (w) => {
     const resolved = await resolveWrapperChain(w.url, sourceOrigin, {
       cookie,
@@ -697,12 +880,14 @@ export async function extractMediaPage(
     }
 
     const resolveUrl = `${sourceOrigin}/wp-json/coflix/v1/resolve?${resolveParams.toString()}`;
+    diagnostics.resolveUrl = resolveUrl;
     const resolveStarted = Date.now();
     try {
       const resolveRes = await fetchImpl(resolveUrl, {
         headers: buildHeaders(resolveUrl, cookie, userAgent, parsedUrl.toString()),
         signal: AbortSignal.timeout(playTimeoutMs),
       });
+      diagnostics.resolveStatus = resolveRes.status;
       apiCalls.push({
         method: 'GET',
         url: resolveUrl,
@@ -710,10 +895,18 @@ export async function extractMediaPage(
         durationMs: Date.now() - resolveStarted,
       });
 
+      const resolveRawText = await resolveRes.text().catch(() => '');
+      diagnostics.resolveBodySnippet = resolveRawText.replace(/\s+/g, ' ').trim().slice(0, 240) || null;
+
       if (resolveRes.ok) {
-        const resolveJson = await resolveRes.json().catch(() => null);
-        const { items } = normalizeCoflixResolvePayload(resolveJson);
-        if (resolveJson !== null && items.length === 0) {
+        let resolveJson: unknown = null;
+        try {
+          resolveJson = JSON.parse(resolveRawText);
+        } catch {
+          resolveJson = null;
+        }
+        const { items, isCanonicalEmpty } = normalizeCoflixResolvePayload(resolveJson);
+        if (resolveJson !== null && isCanonicalEmpty) {
           resolveReturnedEmptyList = true;
         }
 
@@ -745,16 +938,39 @@ export async function extractMediaPage(
               } else if (playRes.ok) {
                 const ct = (playRes.headers.get('content-type') ?? '').toLowerCase();
                 const text = await playRes.text();
-                if (ct.includes('application/json')) {
-                  const j = JSON.parse(text) as Record<string, unknown>;
-                  const raw =
-                    (typeof j.url === 'string' && j.url) ||
-                    (typeof j.embed === 'string' && j.embed) ||
-                    (typeof j.iframe === 'string' && j.iframe) ||
-                    (typeof j.src === 'string' && j.src) ||
-                    (typeof j.hls === 'string' && j.hls) ||
-                    null;
-                  if (raw) candidateUrl = new URL(raw, playUrl).toString();
+                const trimmed = text.trim();
+                if (ct.includes('application/json') || trimmed.startsWith('{') || trimmed.startsWith('"')) {
+                  try {
+                    const parsedJson = JSON.parse(trimmed) as unknown;
+                    if (typeof parsedJson === 'string' && parsedJson.trim()) {
+                      candidateUrl = new URL(parsedJson.trim(), playUrl).toString();
+                    } else if (parsedJson && typeof parsedJson === 'object') {
+                      const j = parsedJson as Record<string, unknown>;
+                      const nested =
+                        j.data && typeof j.data === 'object' ? (j.data as Record<string, unknown>) : null;
+                      const raw =
+                        (typeof j.url === 'string' && j.url) ||
+                        (typeof j.embed === 'string' && j.embed) ||
+                        (typeof j.embed_url === 'string' && j.embed_url) ||
+                        (typeof j.iframe === 'string' && j.iframe) ||
+                        (typeof j.src === 'string' && j.src) ||
+                        (typeof j.hls === 'string' && j.hls) ||
+                        (typeof j.link === 'string' && j.link) ||
+                        (nested && typeof nested.url === 'string' && nested.url) ||
+                        (nested && typeof nested.embed === 'string' && nested.embed) ||
+                        (nested && typeof nested.hls === 'string' && nested.hls) ||
+                        null;
+                      if (raw) {
+                        candidateUrl = new URL(raw, playUrl).toString();
+                      } else if (typeof j.html === 'string') {
+                        const foundFromHtml = extractEmbedUrlsFromScriptOrHtml(j.html, playUrl);
+                        if (foundFromHtml[0]) candidateUrl = foundFromHtml[0];
+                      }
+                    }
+                  } catch {
+                    const found = extractEmbedUrlsFromScriptOrHtml(text, playUrl);
+                    if (found[0]) candidateUrl = found[0];
+                  }
                 } else {
                   const found = extractEmbedUrlsFromScriptOrHtml(text, playUrl);
                   if (found[0]) candidateUrl = found[0];
@@ -907,12 +1123,16 @@ export async function extractMediaPage(
   let levelUsed: ExtractionResult['levelUsed'] = 'A';
 
   // --- NIVEAU B : Fallback Playwright intelligent (jamais sur 404/410, 403 non-CF, ou API resolve vide) ---
-  if (
-    playwrightFallback &&
-    lecteursMap.size === 0 &&
-    !resolveReturnedEmptyList &&
-    (parsed.pageKind === 'film' || parsed.pageKind === 'episode' || isCloudflare)
-  ) {
+  if (!playwrightFallback) {
+    diagnostics.playwrightSkipReason = 'PLAYWRIGHT_FALLBACK=false';
+  } else if (lecteursMap.size > 0) {
+    diagnostics.playwrightSkipReason = `${lecteursMap.size} lecteur(s) déjà trouvé(s) au Niveau A`;
+  } else if (resolveReturnedEmptyList) {
+    diagnostics.playwrightSkipReason = 'API /resolve a retourné une liste canonique vide';
+  } else if (parsed.pageKind !== 'film' && parsed.pageKind !== 'episode' && !isCloudflare) {
+    diagnostics.playwrightSkipReason = `pageKind=${parsed.pageKind}`;
+  } else {
+    diagnostics.playwrightTriggered = true;
     const ownedPool = options.playwrightPool ? null : new PlaywrightPool(1);
     const pool = options.playwrightPool ?? ownedPool!;
     const pwStart = Date.now();
@@ -925,40 +1145,129 @@ export async function extractMediaPage(
         page.on('response', async (response) => {
           const rUrl = response.url();
           const lower = rUrl.toLowerCase();
-          if (
+          const status = response.status();
+          const isPlayerNetwork =
             lower.includes('/wp-json/coflix/v1/resolve') ||
             lower.includes('/wp-json/coflix/v1/play') ||
             lower.includes('/wp-json/coflix/v1/hls') ||
-            lower.includes('admin-ajax.php')
-          ) {
+            lower.includes('admin-ajax.php') ||
+            lower.includes('embed.php') ||
+            lower.includes('video.php') ||
+            /\.(m3u8|mp4)(\?|$)/i.test(lower);
+
+          if (!isPlayerNetwork) return;
+
+          if (diagnostics.capturedRequests.length < 25) {
+            diagnostics.capturedRequests.push(`${status} ${rUrl}`);
+          }
+
+          if (status >= 300 && status < 400) {
+            const loc = response.headers()['location'];
+            if (loc) {
+              try {
+                const absLoc = new URL(loc, rUrl).toString();
+                interceptedUrls.push({ url: absLoc, label: detectProvider(absLoc) });
+                signalSeq += 1;
+              } catch {
+                // ignore invalid redirect
+              }
+            }
+            return;
+          }
+
+          if (lower.includes('/wp-json/coflix/v1/hls') || /\.(m3u8|mp4)(\?|$)/i.test(lower)) {
+            if (status >= 200 && status < 400) {
+              interceptedUrls.push({ url: rUrl, label: 'Direct' });
+              signalSeq += 1;
+            }
+            return;
+          }
+
+          const text = await response.text().catch(() => '');
+          if (!text) return;
+
+          const trimmed = text.trim();
+          if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
             try {
-              const text = await response.text();
-              const json = JSON.parse(text) as unknown;
+              const json = JSON.parse(trimmed) as unknown;
               const { items } = normalizeCoflixResolvePayload(json);
               for (const it of items) {
                 if (it.url) {
-                  interceptedUrls.push({ url: it.url, label: `${it.name} ${it.langue}` });
-                  signalSeq += 1;
+                  try {
+                    const abs = new URL(it.url, rUrl).toString();
+                    interceptedUrls.push({ url: abs, label: `${it.name} ${it.langue}`.trim() });
+                    signalSeq += 1;
+                  } catch {
+                    // ignore invalid url
+                  }
                 }
               }
-              const extracted = extractEmbedUrlsFromScriptOrHtml(text, sourceOrigin);
-              for (const u of extracted) {
-                interceptedUrls.push({ url: u, label: detectProvider(u) });
-                signalSeq += 1;
+              if (json && typeof json === 'object' && !Array.isArray(json)) {
+                const rec = json as Record<string, unknown>;
+                const nested =
+                  rec.data && typeof rec.data === 'object' ? (rec.data as Record<string, unknown>) : null;
+                for (const rawField of [
+                  rec.url,
+                  rec.embed,
+                  rec.embed_url,
+                  rec.iframe,
+                  rec.src,
+                  rec.hls,
+                  rec.link,
+                  nested?.url,
+                  nested?.embed,
+                  nested?.hls,
+                ]) {
+                  if (typeof rawField === 'string' && rawField.trim()) {
+                    try {
+                      const abs = new URL(rawField.trim(), rUrl).toString();
+                      interceptedUrls.push({ url: abs, label: detectProvider(abs) });
+                      signalSeq += 1;
+                    } catch {
+                      // ignore invalid url
+                    }
+                  }
+                }
+                if (typeof rec.html === 'string') {
+                  for (const u of extractEmbedUrlsFromScriptOrHtml(rec.html, rUrl)) {
+                    interceptedUrls.push({ url: u, label: detectProvider(u) });
+                    signalSeq += 1;
+                  }
+                }
               }
             } catch {
-              // ignore non-json/redirect response bodies
+              // ignore non-json body and proceed to HTML/script extractor below
             }
-          } else if (/\.(m3u8|mp4)(\?|$)/i.test(lower)) {
-            interceptedUrls.push({ url: rUrl, label: 'Direct Stream' });
+          }
+
+          const extracted = extractEmbedUrlsFromScriptOrHtml(text, rUrl);
+          for (const u of extracted) {
+            interceptedUrls.push({ url: u, label: detectProvider(u) });
             signalSeq += 1;
           }
         });
 
         await page.goto(parsedUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 25000 });
+
+        // Attendre que le popup VIP ou les boutons /resolve apparaissent (jusqu'à 3.5 s)
         await page
-          .waitForSelector('iframe[src], .cfp-item, .cfp-menu-btn, .dooplay_player_option', {
-            timeout: 800,
+          .waitForSelector(
+            'button#cf-vip-ok, #cf-vip-ok, .cfp-item, .cfp-menu-btn, .dooplay_player_option, iframe[src]',
+            { timeout: 3500 },
+          )
+          .catch(() => {});
+
+        // Fermer le popup bloquant initial (#cf-vip-ok "J'ai compris") s'il est présent
+        const vipOkLocator = page.locator('button#cf-vip-ok, #cf-vip-ok').first();
+        if ((await vipOkLocator.count().catch(() => 0)) > 0) {
+          await vipOkLocator.click({ timeout: 1500 }).catch(() => {});
+          await page.waitForTimeout(250);
+        }
+
+        // Laisser le XHR /wp-json/coflix/v1/resolve injecter les boutons serveurs si pas encore visibles
+        await page
+          .waitForSelector('.cfp-item, .cfp-menu-btn, .dooplay_player_option, iframe[src]', {
+            timeout: 2500,
           })
           .catch(() => {});
 
@@ -971,7 +1280,7 @@ export async function extractMediaPage(
             )
             .catch(() => [] as string[]);
 
-        const waitReactiveSignal = async (prevSeq: number, prevIframeCount: number, maxMs = 400) => {
+        const waitReactiveSignal = async (prevSeq: number, prevIframeCount: number, maxMs = 1200) => {
           const deadline = Date.now() + maxMs;
           while (Date.now() < deadline) {
             if (signalSeq > prevSeq) return;
@@ -981,31 +1290,55 @@ export async function extractMediaPage(
           }
         };
 
-        // Cliquer uniquement sur les boutons serveurs non encore résolus, avec attente réactive <= 400 ms
-        const clickedLabels = new Set<string>();
-        const selectorsToClick = ['.cfp-menu-btn', '.cfp-item', '.cfp-item.is-embed', '.dooplay_player_option'];
-        for (const selector of selectorsToClick) {
-          const count = await page.locator(selector).count();
-          for (let idx = 0; idx < Math.min(count, 12); idx += 1) {
-            const btn = page.locator(selector).nth(idx);
-            const label = ((await btn.textContent().catch(() => '')) ?? '').trim();
-            const normalizedLabel = label.toLowerCase();
-            if (normalizedLabel && clickedLabels.has(normalizedLabel)) continue;
-            if (normalizedLabel) clickedLabels.add(normalizedLabel);
+        const clickedSignatures = new Set<string>();
+        const clickServerButtons = async (tabTag: string) => {
+          const itemSelectors = ['.cfp-item.is-embed', '.cfp-item', '.dooplay_player_option'];
+          for (const selector of itemSelectors) {
+            const count = await page.locator(selector).count().catch(() => 0);
+            for (let idx = 0; idx < Math.min(count, 16); idx += 1) {
+              const btn = page.locator(selector).nth(idx);
+              const label = ((await btn.textContent().catch(() => '')) ?? '').replace(/\s+/g, ' ').trim();
+              const dataK = (await btn.getAttribute('data-k').catch(() => '')) ?? '';
+              const dataI = (await btn.getAttribute('data-i').catch(() => '')) ?? '';
+              const sig = dataK && dataI ? `k:${dataK}|i:${dataI}` : `${tabTag}|${selector}|${idx}|${label}`;
+              if (clickedSignatures.has(sig)) continue;
+              clickedSignatures.add(sig);
 
-            const prevSeq = signalSeq;
-            const beforeIframes = await getIframeSrcs();
-            await btn.click({ timeout: 2000 }).catch(() => {});
-            await waitReactiveSignal(prevSeq, beforeIframes.length, 400);
+              const prevSeq = signalSeq;
+              const beforeIframes = await getIframeSrcs();
+              await btn.click({ timeout: 2000 }).catch(() => {});
+              await waitReactiveSignal(prevSeq, beforeIframes.length, 1200);
 
-            const iframeSrcs = await getIframeSrcs();
-            for (const src of iframeSrcs) {
-              interceptedUrls.push({ url: src, label });
+              const iframeSrcs = await getIframeSrcs();
+              for (const src of iframeSrcs) {
+                interceptedUrls.push({ url: src, label: `${label} ${tabTag}`.trim() });
+              }
             }
           }
+        };
+
+        // Cliquer d'abord sur les boutons présents initialement
+        await clickServerButtons('init');
+
+        // Cliquer ensuite sur chaque onglet/menu cfp-menu-btn (VF, VOSTFR, etc.) puis sur les cfp-item révélés
+        const menuCount = await page.locator('.cfp-menu-btn, button.cfp-menu-btn').count().catch(() => 0);
+        for (let mIdx = 0; mIdx < Math.min(menuCount, 12); mIdx += 1) {
+          const menuBtn = page.locator('.cfp-menu-btn, button.cfp-menu-btn').nth(mIdx);
+          const menuLabel = ((await menuBtn.textContent().catch(() => '')) ?? '').replace(/\s+/g, ' ').trim();
+          const prevSeq = signalSeq;
+          const beforeIframes = await getIframeSrcs();
+          await menuBtn.click({ timeout: 2000 }).catch(() => {});
+          await waitReactiveSignal(prevSeq, beforeIframes.length, 800);
+
+          const iframeSrcs = await getIframeSrcs();
+          for (const src of iframeSrcs) {
+            interceptedUrls.push({ url: src, label: menuLabel });
+          }
+
+          await clickServerButtons(menuLabel || `menu-${mIdx}`);
         }
 
-        // Collecter aussi les iframes initiales
+        // Collecter aussi les iframes initiales / finales du DOM
         const domIframes = await page.evaluate(() =>
           Array.from(document.querySelectorAll('iframe'))
             .map((f) => ({
@@ -1081,5 +1414,6 @@ export async function extractMediaPage(
     apiCalls,
     warnings,
     durationMs: Date.now() - startedAt,
+    diagnostics,
   };
 }

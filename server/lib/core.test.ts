@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extractMediaPage, parseCookieHeader, parseProxyConfig, sanitizeCookieHeader } from '../extractor';
+import {
+  extractMediaPage,
+  normalizeCoflixResolvePayload,
+  parseCookieHeader,
+  parseProxyConfig,
+  sanitizeCookieHeader,
+} from '../extractor';
 import { mapPoolSettled, selectShardEntries } from './concurrency';
+import {
+  classifyExtractionOutcome,
+  formatZeroLecteurDiagnostics,
+} from './extract-batch-helpers';
 import { detectCloudflareChallenge, parseHtmlPage } from './metadata-parser';
 import { createSampleFetch } from './sample-fixtures';
 import {
@@ -467,4 +477,165 @@ test('persistFilmsAndLecteursBatch writes films and lecteurs in 2 batch requests
     { table: 'lecteurs', rowsCount: 2 },
   ]);
 });
+
+test('extractMediaPage handles WordPress mdtheme hints (postid, embed.php -> video.php -> uqload, /coflix/v1/hls)', async () => {
+  const mdHtml = `
+    <!doctype html>
+    <html>
+      <head>
+        <title>Avengers (2012) Streaming VF - Coflix</title>
+        <link rel="alternate" type="application/json" href="https://demo-md.example/wp-json/wp/v2/movies/19477" />
+      </head>
+      <body class="movie-template postid-19477">
+        <h1>Avengers</h1>
+        <script>window.__CF_CFG__ = { tmdbId: 24428 };</script>
+      </body>
+    </html>
+  `;
+
+  const parsed = parseHtmlPage(mdHtml, 'https://demo-md.example/film/avengers/');
+  assert.equal(parsed.hints.pid, '19477');
+  assert.equal(parsed.hints.tmdb_id, '24428');
+  assert.equal(parsed.htmlTitle, 'Avengers (2012) Streaming VF - Coflix');
+
+  const fetchImpl = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === 'https://demo-md.example/film/avengers/') {
+      return new Response(mdHtml, { status: 200, headers: { 'content-type': 'text/html' } });
+    }
+    if (url === 'https://demo-md.example/wp-json/coflix/v1/resolve?tmdb=24428&type=movie&year=2012&pid=19477') {
+      return new Response(
+        JSON.stringify({
+          data: {
+            k: 'res4:tmdb24428:movie:::p19477',
+            embeds: [
+              { name: 'Uqload', lang: 'VF', i: 0 },
+              { name: 'Direct', lang: 'VFF', i: 1 },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    if (url === 'https://demo-md.example/wp-json/coflix/v1/play?k=res4%3Atmdb24428%3Amovie%3A%3A%3Ap19477&i=0') {
+      return new Response(JSON.stringify({ url: 'https://demo-md.example/embed.php?id=av12' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (url === 'https://demo-md.example/embed.php?id=av12') {
+      return new Response('<iframe src="/video.php?link=abc&sb=uqload"></iframe>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      });
+    }
+    if (url === 'https://demo-md.example/video.php?link=abc&sb=uqload') {
+      return new Response('', {
+        status: 302,
+        headers: { location: 'https://uqload.cx/embed-avengers2012.html' },
+      });
+    }
+    if (url === 'https://demo-md.example/wp-json/coflix/v1/play?k=res4%3Atmdb24428%3Amovie%3A%3A%3Ap19477&i=1') {
+      return new Response(
+        JSON.stringify({ hls: '/wp-json/coflix/v1/hls?u=abc&r=def' }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return new Response('Not found', { status: 404 });
+  }) as typeof fetch;
+
+  const result = await extractMediaPage('https://demo-md.example/film/avengers/', {
+    fetchImpl,
+    playwrightFallback: false,
+    allowPrivateInTests: true,
+  });
+
+  assert.equal(result.lecteurs.length, 2);
+  assert.ok(result.lecteurs.some((l) => l.url_iframe === 'https://uqload.cx/embed-avengers2012.html'));
+  assert.ok(
+    result.lecteurs.some(
+      (l) => l.url_iframe === 'https://demo-md.example/wp-json/coflix/v1/hls?u=abc&r=def' && l.fournisseur === 'Direct',
+    ),
+  );
+});
+
+test('normalizeCoflixResolvePayload distinguishes canonical empty vs nested/variant formats', () => {
+  assert.equal(normalizeCoflixResolvePayload({ servers: [] }).isCanonicalEmpty, true);
+  assert.equal(normalizeCoflixResolvePayload({ ok: true, count: 0, servers: [] }).isCanonicalEmpty, true);
+  assert.equal(
+    normalizeCoflixResolvePayload({ html: '<button class="cfp-item">Vidmoly</button>' }).isCanonicalEmpty,
+    false,
+  );
+
+  const nested = normalizeCoflixResolvePayload({
+    vf: {
+      Vidmoly: 'https://vidmoly.to/embed-test.html',
+    },
+  });
+  assert.equal(nested.items.length, 1);
+  assert.equal(nested.items[0].langue, 'vf');
+  assert.equal(nested.items[0].name, 'Vidmoly');
+});
+
+test('classifyExtractionOutcome never marks 0-lecteur film/episode as done and formats diagnostics', () => {
+  const zeroFilmResult = {
+    url: 'https://demo.example/film/sans-lecteur/',
+    pageKind: 'film' as const,
+    levelUsed: 'A+B' as const,
+    httpStatus: 200,
+    blockedReason: null,
+    film: {
+      media_type: 'film' as const,
+      titre: 'Film Test',
+      titre_serie: null,
+      saison: 0,
+      episode: 0,
+      code_episode: null,
+      annee: 2024,
+      slug: 'sans-lecteur',
+      cle_tri: 'film test',
+      tmdb_id: '123',
+      poster_url: null,
+      synopsis: null,
+      url_source: 'https://demo.example/film/sans-lecteur/',
+      lastmod: null,
+    },
+    lecteurs: [],
+    discoveredEpisodes: [],
+    discoveredMovies: [],
+    hints: {
+      tmdb_id: '123',
+      pid: '456',
+      tid: null,
+      type: 'movie' as const,
+      nonce: null,
+      playerButtonsCount: 0,
+    },
+    apiCalls: [],
+    warnings: [],
+    durationMs: 1200,
+    diagnostics: {
+      htmlTitle: 'Film Test Streaming',
+      resolveUrl: 'https://demo.example/wp-json/coflix/v1/resolve?tmdb=123',
+      resolveStatus: 200,
+      resolveBodySnippet: '{"servers":[]}',
+      playwrightTriggered: false,
+      playwrightSkipReason: 'API /resolve a retourné une liste canonique vide',
+      capturedRequests: [],
+    },
+  };
+
+  const action = classifyExtractionOutcome(zeroFilmResult.url, zeroFilmResult, true);
+  assert.equal(action.kind, 'error');
+  if (action.kind === 'error') {
+    assert.ok(action.lastError.includes('0 lecteur trouvé'));
+    assert.ok(action.lastError.includes('tmdb=123'));
+  }
+
+  const diagText = formatZeroLecteurDiagnostics(zeroFilmResult, 1);
+  assert.ok(diagText.includes('[Extract][Diag #1/5]'));
+  assert.ok(diagText.includes('Film Test Streaming'));
+  assert.ok(diagText.includes('API /resolve a retourné une liste canonique vide'));
+});
+
 

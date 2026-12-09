@@ -34,6 +34,7 @@ export interface PlayerButtonCandidate {
 
 export interface ParsedHtmlPage {
   pageKind: 'film' | 'episode' | 'serie_index' | 'saga_index' | 'ignored';
+  htmlTitle: string | null;
   film: FilmRecord;
   hints: ExtractionContextHints;
   discoveredEpisodes: string[];
@@ -162,25 +163,35 @@ export function parseHtmlPage(
     return null;
   };
 
+  const bodyClassMatch = ($('body').attr('class') ?? '').match(/\bpostid-(\d{1,10})\b/i);
+  const articleIdMatch = ($('article[id^="post-"]').first().attr('id') ?? '').match(/^post-(\d{1,10})$/i);
+  const wpJsonAltMatch = (
+    $('link[rel="alternate"][type="application/json"]').attr('href') ?? ''
+  ).match(/\/wp-json\/wp\/v2\/(?:posts|movies|tvshows|series|episodes|films|film)\/(\d{1,10})\b/i);
+
   const tmdbId =
     $('[data-tmdb]').first().attr('data-tmdb')?.trim() ||
     $('[data-tmdb-id]').first().attr('data-tmdb-id')?.trim() ||
     extractFirstMatch([
-      /["']?tmdb(?:_id)?["']?\s*[:=]\s*["']?(\d{2,10})["']?/i,
+      /["']?tmdb(?:_?id)?["']?\s*[:=]\s*["']?(\d{2,10})["']?/i,
       /tmdb=(\d{2,10})/i,
     ]);
 
   const pid =
     $('[data-pid]').first().attr('data-pid')?.trim() ||
     $('[data-post]').first().attr('data-post')?.trim() ||
+    $('[data-post-id]').first().attr('data-post-id')?.trim() ||
+    $('[data-movie-id]').first().attr('data-movie-id')?.trim() ||
+    bodyClassMatch?.[1] ||
+    articleIdMatch?.[1] ||
+    wpJsonAltMatch?.[1] ||
     extractFirstMatch([
-      /["']?pid["']?\s*[:=]\s*["']?(\d{1,10})["']?/i,
-      /["']?post_id["']?\s*[:=]\s*["']?(\d{1,10})["']?/i,
+      /["']?(?:pid|post_id|postId|movie_id)["']?\s*[:=]\s*["']?(\d{1,10})["']?/i,
     ]);
 
   const tid =
     $('[data-tid]').first().attr('data-tid')?.trim() ||
-    extractFirstMatch([/["']?tid["']?\s*[:=]\s*["']?(\d{1,10})["']?/i]);
+    extractFirstMatch([/["']?(?:tid|tv_id|serie_id)["']?\s*[:=]\s*["']?(\d{1,10})["']?/i]);
 
   const nonce =
     $('[data-nonce]').first().attr('data-nonce')?.trim() ||
@@ -248,7 +259,7 @@ export function parseHtmlPage(
   const hasEpisodePatternInUrl = /\/episode[s]?\/|s\d{1,2}e\d{1,3}|saison-\d+-episode-\d+/i.test(lowerUrl);
   const hasSeriePatternInUrl = /\/serie[s]?\/|\/anime[s]?\//i.test(lowerUrl) && !hasEpisodePatternInUrl;
   const playerButtonElements = $(
-    'button.cfp-item, .cfp-item, .cfp-menu button, .cfp-menu a, .dooplay_player_option, [data-player], [data-iframe], [data-embed], select.player-select option, select[name*="player"] option',
+    'button.cfp-item, .cfp-item, button.cfp-menu-btn, .cfp-menu-btn, .cfp-menu button, .cfp-menu a, .dooplay_player_option, [data-player], [data-iframe], [data-embed], select.player-select option, select[name*="player"] option',
   );
 
   let pageKind: ParsedHtmlPage['pageKind'] = 'film';
@@ -305,7 +316,10 @@ export function parseHtmlPage(
     $('[data-year]').first().attr('data-year')?.match(/\b(19\d{2}|20\d{2})\b/) ||
     combinedScripts.match(/["']?year["']?\s*[:=]\s*["']?(19\d{2}|20\d{2})["']?/i) ||
     rawTitle.match(/\b(19\d{2}|20\d{2})\b/) ||
-    $('.year, .release-year, .date').first().text().match(/\b(19\d{2}|20\d{2})\b/);
+    titleTag.match(/\b(19\d{2}|20\d{2})\b/) ||
+    ogTitle.match(/\b(19\d{2}|20\d{2})\b/) ||
+    $('.year, .release-year, .date').first().text().match(/\b(19\d{2}|20\d{2})\b/) ||
+    pageUrl.match(/(?:^|[/_-])(19\d{2}|20\d{2})(?:[/_.-]|$)/);
 
   const annee = yearMatch ? Number.parseInt(yearMatch[1], 10) : null;
 
@@ -481,6 +495,7 @@ export function parseHtmlPage(
 
   return {
     pageKind,
+    htmlTitle: titleTag || null,
     film,
     hints: {
       tmdb_id: tmdbId,

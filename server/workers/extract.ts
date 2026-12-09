@@ -2,6 +2,10 @@ import 'dotenv/config';
 import { extractMediaPage, PlaywrightPool } from '../extractor';
 import { selectShardEntries } from '../lib/concurrency';
 import {
+  classifyExtractionOutcome,
+  formatZeroLecteurDiagnostics,
+} from '../lib/extract-batch-helpers';
+import {
   createSupabaseAdminClient,
   insertDiscoveredEpisodeUrls,
   persistFilmsAndLecteursBatch,
@@ -73,6 +77,7 @@ async function flushResultsBatch(
   supabase: ReturnType<typeof createSupabaseAdminClient>,
   outcomes: ProcessedOutcome[],
   moviesOnly: boolean,
+  diagState: { zeroLecteurLogged: number },
 ): Promise<{ done: number; skipped: number; error: number; lecteursSaved: number; episodesAdded: number }> {
   let done = 0;
   let skipped = 0;
@@ -107,22 +112,9 @@ async function flushResultsBatch(
       discoveredUrlSet.add(movieUrl);
     }
 
-    const isExcludedSeriesResult =
-      moviesOnly &&
-      (isSeriesOrAnimeUrl(entry.url) ||
-        result.pageKind === 'episode' ||
-        result.pageKind === 'serie_index' ||
-        result.pageKind === 'ignored' ||
-        result.film?.media_type === 'serie' ||
-        (result.film?.media_type === 'anime' &&
-          (result.film.saison > 0 || result.film.episode > 0 || /\/anime[s]?\//i.test(entry.url))));
+    const action = classifyExtractionOutcome(entry.url, result, moviesOnly);
 
-    if (
-      result.pageKind === 'serie_index' ||
-      result.pageKind === 'saga_index' ||
-      result.pageKind === 'ignored' ||
-      isExcludedSeriesResult
-    ) {
+    if (action.kind === 'skipped') {
       skipped += 1;
       statusUpdates.push({
         url: entry.url,
@@ -134,13 +126,21 @@ async function flushResultsBatch(
       continue;
     }
 
-    if (result.pageKind === 'error' || !result.film) {
+    if (action.kind === 'error') {
       errorCount += 1;
+      if (
+        (result.pageKind === 'film' || result.pageKind === 'episode') &&
+        result.lecteurs.length === 0 &&
+        diagState.zeroLecteurLogged < 5
+      ) {
+        diagState.zeroLecteurLogged += 1;
+        console.warn(formatZeroLecteurDiagnostics(result, diagState.zeroLecteurLogged));
+      }
       statusUpdates.push({
         url: entry.url,
         status: 'error',
         attempts: entry.attempts + 1,
-        last_error: result.warnings.join(' | ') || result.blockedReason || 'Erreur extraction',
+        last_error: action.lastError,
         scanned_at: nowIso,
       });
       continue;
@@ -148,7 +148,7 @@ async function flushResultsBatch(
 
     toPersist.push({
       entry,
-      film: result.film,
+      film: result.film!,
       lecteurs: result.lecteurs,
     });
   }
@@ -278,6 +278,7 @@ async function runExtractionBatch(): Promise<void> {
   const pendingOutcomes: ProcessedOutcome[] = [];
   let flushInProgress = Promise.resolve();
   let inFlightFlushes = 0;
+  const diagState = { zeroLecteurLogged: 0 };
 
   const totals = {
     processed: 0,
@@ -295,7 +296,7 @@ async function runExtractionBatch(): Promise<void> {
     inFlightFlushes += 1;
     flushInProgress = flushInProgress.then(async () => {
       try {
-        const stats = await flushResultsBatch(supabase, chunk, config.moviesOnly);
+        const stats = await flushResultsBatch(supabase, chunk, config.moviesOnly, diagState);
         totals.done += stats.done;
         totals.skipped += stats.skipped;
         totals.error += stats.error;
@@ -409,7 +410,7 @@ async function runExtractionBatch(): Promise<void> {
 
     const elapsedSec = Math.round((Date.now() - startTime) / 1000);
     console.log(
-      `[Extract] Terminé en ${elapsedSec}s | traitées=${totals.processed}, done=${totals.done}, skipped=${totals.skipped}, error=${totals.error}, lecteurs=${totals.lecteursSaved}, épisodes=${totals.episodesAdded}`,
+      `[Extract] Terminé en ${elapsedSec}s | traitées=${totals.processed}, done=${totals.done}, skipped=${totals.skipped}, error=${totals.error}, lecteurs=${totals.lecteursSaved}, urls_decouvertes=${totals.episodesAdded}`,
     );
   } finally {
     if (pwPool) {
