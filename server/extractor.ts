@@ -104,9 +104,20 @@ export class PlaywrightPool {
 
       const parsedUrl = new URL(targetUrl);
       if (cookieHeader.trim()) {
-        const cookies = parseCookieHeader(cookieHeader, parsedUrl.hostname);
+        const cookies = parseCookieHeader(cookieHeader, parsedUrl.hostname, parsedUrl.origin);
         if (cookies.length > 0) {
-          await context.addCookies(cookies);
+          try {
+            await context.addCookies(cookies);
+          } catch {
+            // Fallback unitaire si un cookie individuel reste rejeté par CDP
+            for (const singleCookie of cookies) {
+              try {
+                await context.addCookies([singleCookie]);
+              } catch {
+                console.warn(`[Playwright] Cookie ignoré (format invalide) : ${singleCookie.name}`);
+              }
+            }
+          }
         }
       }
 
@@ -154,25 +165,125 @@ export class PlaywrightPool {
   }
 }
 
+const COOKIE_ATTRIBUTE_NAMES = new Set([
+  'path',
+  'domain',
+  'expires',
+  'max-age',
+  'samesite',
+  'priority',
+  'partitioned',
+  'httponly',
+  'secure',
+]);
+
+// RFC 6265 cookie-name token: ASCII visibles sauf séparateurs ()<>@,;:\"/[]?={} et espaces
+const VALID_COOKIE_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+// Valeur ASCII imprimable sans contrôle ni ; ni \r\n
+const VALID_COOKIE_VALUE_RE = /^[\x21-\x3a\x3c-\x7e]*$/;
+
+export interface ParsedPlaywrightCookie {
+  name: string;
+  value: string;
+  url?: string;
+  domain?: string;
+  path?: string;
+  secure?: boolean;
+}
+
 export function parseCookieHeader(
   cookieHeader: string,
   domain: string,
-): Array<{ name: string; value: string; domain: string; path: string }> {
-  return cookieHeader
-    .split(';')
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((pair) => {
-      const eqIdx = pair.indexOf('=');
-      if (eqIdx <= 0) return null;
-      return {
-        name: pair.slice(0, eqIdx).trim(),
-        value: pair.slice(eqIdx + 1).trim(),
-        domain,
+  originUrl?: string,
+): ParsedPlaywrightCookie[] {
+  let raw = cookieHeader.replace(/[\r\n]+/g, ' ').trim();
+  if (!raw) return [];
+
+  // Retirer guillemets englobants éventuels (copie .env / secrets)
+  if (
+    (raw.startsWith('"') && raw.endsWith('"')) ||
+    (raw.startsWith("'") && raw.endsWith("'"))
+  ) {
+    raw = raw.slice(1, -1).trim();
+  }
+
+  // Support d'un export JSON (ex: extension Cookie-Editor)
+  if (raw.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        const fromJson: ParsedPlaywrightCookie[] = [];
+        for (const item of parsed) {
+          if (!item || typeof item !== 'object') continue;
+          const rec = item as Record<string, unknown>;
+          const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+          const value = typeof rec.value === 'string' ? rec.value.trim() : '';
+          if (!VALID_COOKIE_NAME_RE.test(name) || !VALID_COOKIE_VALUE_RE.test(value)) continue;
+          if (originUrl) {
+            fromJson.push({
+              name,
+              value,
+              url: `${originUrl.replace(/\/+$/, '')}/`,
+              secure: originUrl.startsWith('https://') ? true : undefined,
+            });
+          } else {
+            fromJson.push({ name, value, domain, path: '/' });
+          }
+        }
+        if (fromJson.length > 0) return fromJson;
+      }
+    } catch {
+      // Fall through to standard header parsing
+    }
+  }
+
+  // Retirer préfixe "Cookie:" ou "cookie:" si collé depuis DevTools / curl
+  raw = raw.replace(/^cookie\s*:\s*/i, '');
+
+  const seen = new Map<string, ParsedPlaywrightCookie>();
+
+  for (const part of raw.split(';')) {
+    const trimmedPart = part.trim();
+    if (!trimmedPart) continue;
+
+    const eqIdx = trimmedPart.indexOf('=');
+    if (eqIdx <= 0) continue;
+
+    const name = trimmedPart.slice(0, eqIdx).trim();
+    let value = trimmedPart.slice(eqIdx + 1).trim();
+
+    if (COOKIE_ATTRIBUTE_NAMES.has(name.toLowerCase())) continue;
+    if (!VALID_COOKIE_NAME_RE.test(name)) continue;
+
+    // Retirer guillemets autour de la valeur si présents et vérifier caractères autorisés
+    if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
+      value = value.slice(1, -1);
+    }
+    if (!VALID_COOKIE_VALUE_RE.test(value)) continue;
+
+    if (originUrl) {
+      seen.set(name, {
+        name,
+        value,
+        url: `${originUrl.replace(/\/+$/, '')}/`,
+        secure: originUrl.startsWith('https://') ? true : undefined,
+      });
+    } else {
+      seen.set(name, {
+        name,
+        value,
+        domain: domain.replace(/^\.+/, ''),
         path: '/',
-      };
-    })
-    .filter((c): c is { name: string; value: string; domain: string; path: string } => c !== null);
+      });
+    }
+  }
+
+  return Array.from(seen.values());
+}
+
+export function sanitizeCookieHeader(rawCookie: string): string {
+  const cookies = parseCookieHeader(rawCookie, 'localhost');
+  return cookies.map((c) => `${c.name}=${c.value}`).join('; ');
 }
 
 function buildHeaders(
@@ -187,8 +298,9 @@ function buildHeaders(
     Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
     Referer: referer ?? `${new URL(url).origin}/`,
   };
-  if (cookie.trim()) {
-    headers.Cookie = cookie.trim();
+  const cleanCookie = sanitizeCookieHeader(cookie);
+  if (cleanCookie) {
+    headers.Cookie = cleanCookie;
   }
   return headers;
 }

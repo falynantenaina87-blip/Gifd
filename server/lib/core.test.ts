@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extractMediaPage, parseProxyConfig } from '../extractor';
+import { extractMediaPage, parseCookieHeader, parseProxyConfig, sanitizeCookieHeader } from '../extractor';
 import { detectCloudflareChallenge, parseHtmlPage } from './metadata-parser';
 import { createSampleFetch } from './sample-fixtures';
 import {
@@ -163,5 +163,21 @@ test('sitemap-helpers parse robots.txt, detect XML vs Cloudflare HTML, and build
     username: 'user1',
     password: 'pass#2',
   });
+});
+
+test('parseCookieHeader and sanitizeCookieHeader strip invalid fields, prefixes, newlines, and JSON exports', () => {
+  const messy = `"Cookie: cf_clearance=abc.123;\n path=/; domain=.coflix.red; HttpOnly; Secure; bad name=nope; __cf_bm=xyz_456"`;
+  const parsed = parseCookieHeader(messy, 'coflix.red', 'https://coflix.red');
+  assert.deepEqual(parsed, [
+    { name: 'cf_clearance', value: 'abc.123', url: 'https://coflix.red/', secure: true },
+    { name: '__cf_bm', value: 'xyz_456', url: 'https://coflix.red/', secure: true },
+  ]);
+  assert.equal(sanitizeCookieHeader(messy), 'cf_clearance=abc.123; __cf_bm=xyz_456');
+
+  const jsonExport = JSON.stringify([
+    { name: 'cf_clearance', value: 'tok999', domain: '.coflix.red' },
+    { name: 'bad:name', value: 'x' },
+  ]);
+  assert.equal(sanitizeCookieHeader(jsonExport), 'cf_clearance=tok999');
 });
 

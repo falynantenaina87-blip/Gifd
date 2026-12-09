@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { gunzipSync } from 'node:zlib';
-import { DEFAULT_USER_AGENT, PlaywrightPool } from '../extractor';
+import { DEFAULT_USER_AGENT, PlaywrightPool, sanitizeCookieHeader } from '../extractor';
 import { detectCloudflareChallenge } from '../lib/metadata-parser';
 import {
   buildCandidateSitemapUrls,
@@ -66,8 +66,9 @@ async function fetchHttpText(
     Referer: `${origin}/`,
     'Cache-Control': 'no-cache',
   };
-  if (cookie.trim()) {
-    headers.Cookie = cookie.trim();
+  const cleanCookie = sanitizeCookieHeader(cookie);
+  if (cleanCookie) {
+    headers.Cookie = cleanCookie;
   }
 
   try {
@@ -112,8 +113,9 @@ async function tryFetchXmlHttp(
     Referer: `${origin}/`,
     'Cache-Control': 'no-cache',
   };
-  if (cookie.trim()) {
-    headers.Cookie = cookie.trim();
+  const cleanCookie = sanitizeCookieHeader(cookie);
+  if (cleanCookie) {
+    headers.Cookie = cleanCookie;
   }
 
   let res: Response;
