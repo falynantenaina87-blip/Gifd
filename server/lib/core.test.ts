@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { extractMediaPage, parseCookieHeader, parseProxyConfig, sanitizeCookieHeader } from '../extractor';
+import { mapPoolSettled, selectShardEntries } from './concurrency';
 import { detectCloudflareChallenge, parseHtmlPage } from './metadata-parser';
 import { createSampleFetch } from './sample-fixtures';
 import {
@@ -11,7 +12,7 @@ import {
   looksLikeXmlSitemap,
 } from './sitemap-helpers';
 import { validateExternalHttpUrl } from './ssrf';
-import { chunkUrlsForQuery, detectSupabaseKeyRole } from './supabase';
+import { chunkUrlsForQuery, detectSupabaseKeyRole, persistFilmsAndLecteursBatch } from './supabase';
 import { decodeAtobCalls, extractEmbedUrlsFromScriptOrHtml, unpackDeanEdwards } from './unpacker';
 import {
   detectProvider,
@@ -310,5 +311,160 @@ test('detectSupabaseKeyRole identifies anon/publishable keys vs service_role/sec
   assert.equal(detectSupabaseKeyRole(makeJwt('anon')), 'anon');
   assert.equal(detectSupabaseKeyRole(makeJwt('service_role')), 'service_role');
   assert.equal(detectSupabaseKeyRole('not-a-jwt'), 'unknown');
+});
+
+test('mapPoolSettled isolates slow/failing tasks and selectShardEntries partitions URLs without overlap', async () => {
+  const results = await mapPoolSettled([1, 2, 3, 4], 4, async (n) => {
+    if (n === 2) throw new Error('dead host');
+    return n * 10;
+  });
+  assert.equal(results[0].status, 'fulfilled');
+  assert.equal(results[1].status, 'rejected');
+  assert.equal(results[2].status, 'fulfilled');
+  assert.equal(results[3].status, 'fulfilled');
+
+  const urls = Array.from({ length: 100 }, (_, i) => ({ url: `https://site.test/film/movie-${i}/` }));
+  const s0 = selectShardEntries(urls, 0, 3, 100);
+  const s1 = selectShardEntries(urls, 1, 3, 100);
+  const s2 = selectShardEntries(urls, 2, 3, 100);
+  assert.equal(s0.length + s1.length + s2.length, 100);
+  const allUnique = new Set([...s0, ...s1, ...s2].map((x) => x.url));
+  assert.equal(allUnique.size, 100);
+});
+
+test('extractMediaPage never invokes Playwright on 403 non-Cloudflare or empty API resolve list', async () => {
+  let playwrightInvoked = false;
+  const fakePool = {
+    withPage: async () => {
+      playwrightInvoked = true;
+      throw new Error('Playwright should not be invoked');
+    },
+  } as unknown as import('../extractor').PlaywrightPool;
+
+  const forbiddenRes = await extractMediaPage('https://demo.example/film/blocked/', {
+    fetchImpl: async () => new Response('<html><body>403 Forbidden nginx</body></html>', { status: 403 }),
+    playwrightFallback: true,
+    playwrightPool: fakePool,
+    allowPrivateInTests: true,
+  });
+  assert.equal(forbiddenRes.blockedReason, 'forbidden');
+  assert.equal(playwrightInvoked, false);
+
+  const emptyResolveRes = await extractMediaPage('https://demo.example/film/no-links/', {
+    fetchImpl: async (input) => {
+      const url = String(input);
+      if (url.includes('/wp-json/coflix/v1/resolve')) {
+        return new Response(JSON.stringify({ servers: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(
+        '<html><head><title>Empty Film</title></head><body data-tmdb="999"><h1>Empty Film</h1></body></html>',
+        { status: 200, headers: { 'content-type': 'text/html' } },
+      );
+    },
+    playwrightFallback: true,
+    playwrightPool: fakePool,
+    allowPrivateInTests: true,
+  });
+  assert.equal(emptyResolveRes.pageKind, 'film');
+  assert.equal(emptyResolveRes.lecteurs.length, 0);
+  assert.equal(playwrightInvoked, false);
+});
+
+test('persistFilmsAndLecteursBatch writes films and lecteurs in 2 batch requests without N+1', async () => {
+  const calls: Array<{ table: string; rowsCount: number }> = [];
+  const fakeSupabase = {
+    from(table: string) {
+      return {
+        upsert(rows: Array<Record<string, unknown>>) {
+          calls.push({ table, rowsCount: rows.length });
+          if (table === 'films') {
+            return {
+              select() {
+                return Promise.resolve({
+                  data: rows.map((r, idx) => ({ id: 100 + idx, url_source: r.url_source })),
+                  error: null,
+                });
+              },
+            };
+          }
+          return Promise.resolve({ error: null });
+        },
+      };
+    },
+  } as unknown as import('@supabase/supabase-js').SupabaseClient;
+
+  const stats = await persistFilmsAndLecteursBatch(fakeSupabase, [
+    {
+      film: {
+        media_type: 'film',
+        titre: 'Film A',
+        titre_serie: null,
+        saison: 0,
+        episode: 0,
+        code_episode: null,
+        annee: 2024,
+        slug: 'film-a',
+        cle_tri: 'film a',
+        tmdb_id: '10',
+        poster_url: null,
+        synopsis: null,
+        url_source: 'https://site.test/film/a/',
+        lastmod: null,
+      },
+      lecteurs: [
+        {
+          nom_serveur: 'Vidmoly',
+          fournisseur: 'Vidmoly',
+          langue: 'VF',
+          qualite: 'HD',
+          url_iframe: 'https://vidmoly.to/e/1',
+        },
+        {
+          nom_serveur: 'Vidmoly Dup',
+          fournisseur: 'Vidmoly',
+          langue: 'VF',
+          qualite: 'HD',
+          url_iframe: 'https://vidmoly.to/e/1',
+        },
+      ],
+    },
+    {
+      film: {
+        media_type: 'film',
+        titre: 'Film B',
+        titre_serie: null,
+        saison: 0,
+        episode: 0,
+        code_episode: null,
+        annee: 2025,
+        slug: 'film-b',
+        cle_tri: 'film b',
+        tmdb_id: '20',
+        poster_url: null,
+        synopsis: null,
+        url_source: 'https://site.test/film/b/',
+        lastmod: null,
+      },
+      lecteurs: [
+        {
+          nom_serveur: 'Uqload',
+          fournisseur: 'Uqload',
+          langue: 'VOSTFR',
+          qualite: '1080p',
+          url_iframe: 'https://uqload.cx/e/2',
+        },
+      ],
+    },
+  ]);
+
+  assert.equal(stats.filmsSaved, 2);
+  assert.equal(stats.lecteursSaved, 2);
+  assert.deepEqual(calls, [
+    { table: 'films', rowsCount: 2 },
+    { table: 'lecteurs', rowsCount: 2 },
+  ]);
 });
 

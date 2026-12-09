@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, Page } from 'playwright';
+import { mapPoolSettled } from './lib/concurrency';
 import {
   detectCloudflareChallenge,
   parseHtmlPage,
@@ -66,8 +67,8 @@ export class PlaywrightPool {
   private activeCount = 0;
   private waitQueue: Array<() => void> = [];
 
-  constructor(maxConcurrency = 4) {
-    this.maxConcurrency = Math.min(Math.max(maxConcurrency, 1), 5);
+  constructor(maxConcurrency = 6) {
+    this.maxConcurrency = Math.min(Math.max(maxConcurrency, 1), 6);
   }
 
   private async getBrowser(): Promise<Browser> {
@@ -394,7 +395,7 @@ async function resolveWrapperChain(
   const hops: string[] = [initialUrl];
   let currentUrl = initialUrl;
 
-  for (let depth = 0; depth < 4; depth += 1) {
+  for (let depth = 0; depth < 3; depth += 1) {
     if (!options.allowPrivateInTests) {
       validateExternalHttpUrl(currentUrl);
     }
@@ -409,7 +410,7 @@ async function resolveWrapperChain(
       res = await options.fetchImpl(currentUrl, {
         headers: buildHeaders(currentUrl, options.cookie, options.userAgent, `${sourceOrigin}/`),
         redirect: 'manual',
-        signal: AbortSignal.timeout(options.timeoutMs),
+        signal: AbortSignal.timeout(Math.min(options.timeoutMs, 8000)),
       });
     } catch {
       return { finalUrl: null, hops };
@@ -583,24 +584,40 @@ export async function extractMediaPage(
     };
   }
 
-  if (pageRes.status === 403 || isCloudflare) {
-    if (!playwrightFallback) {
-      return {
-        url: targetUrl,
-        pageKind: 'error',
-        levelUsed: 'A',
-        httpStatus: pageRes.status,
-        blockedReason: isCloudflare ? 'cloudflare' : 'forbidden',
-        film: null,
-        lecteurs: [],
-        discoveredEpisodes: [],
-        discoveredMovies: [],
-        hints: { tmdb_id: null, pid: null, tid: null, type: null, nonce: null, playerButtonsCount: 0 },
-        apiCalls,
-        warnings: [isCloudflare ? 'Challenge Cloudflare détecté' : 'Accès refusé HTTP 403'],
-        durationMs: Date.now() - startedAt,
-      };
-    }
+  if (pageRes.status === 403 && !isCloudflare) {
+    return {
+      url: targetUrl,
+      pageKind: 'error',
+      levelUsed: 'A',
+      httpStatus: 403,
+      blockedReason: 'forbidden',
+      film: null,
+      lecteurs: [],
+      discoveredEpisodes: [],
+      discoveredMovies: [],
+      hints: { tmdb_id: null, pid: null, tid: null, type: null, nonce: null, playerButtonsCount: 0 },
+      apiCalls,
+      warnings: ['Accès refusé HTTP 403 (blocage proxy/cookie, sans challenge Cloudflare)'],
+      durationMs: Date.now() - startedAt,
+    };
+  }
+
+  if (isCloudflare && !playwrightFallback) {
+    return {
+      url: targetUrl,
+      pageKind: 'error',
+      levelUsed: 'A',
+      httpStatus: pageRes.status,
+      blockedReason: 'cloudflare',
+      film: null,
+      lecteurs: [],
+      discoveredEpisodes: [],
+      discoveredMovies: [],
+      hints: { tmdb_id: null, pid: null, tid: null, type: null, nonce: null, playerButtonsCount: 0 },
+      apiCalls,
+      warnings: ['Challenge Cloudflare détecté'],
+      durationMs: Date.now() - startedAt,
+    };
   }
 
   const parsed = parseHtmlPage(html, parsedUrl.toString(), options.lastmod ?? null);
@@ -635,13 +652,17 @@ export async function extractMediaPage(
     addLecteur(l);
   }
 
-  // Résolution des wrappers trouvés directement dans le HTML
-  for (const w of parsed.wrapperUrls) {
+  // Résolution parallèle des wrappers trouvés directement dans le HTML (max 6 concurrents, timeout 8s/saut)
+  const wrapperTimeoutMs = Math.min(timeoutMs, 8000);
+  const playTimeoutMs = Math.min(timeoutMs, 10000);
+  let resolveReturnedEmptyList = false;
+
+  await mapPoolSettled(parsed.wrapperUrls, 6, async (w) => {
     const resolved = await resolveWrapperChain(w.url, sourceOrigin, {
       cookie,
       userAgent,
       fetchImpl,
-      timeoutMs,
+      timeoutMs: wrapperTimeoutMs,
       allowPrivateInTests,
       apiCalls,
     });
@@ -657,7 +678,7 @@ export async function extractMediaPage(
         resolution_hops: resolved.hops,
       });
     }
-  }
+  });
 
   // Appel API REST /wp-json/coflix/v1/resolve si indices présents
   if (parsed.hints.tmdb_id || parsed.hints.pid || parsed.hints.tid) {
@@ -680,7 +701,7 @@ export async function extractMediaPage(
     try {
       const resolveRes = await fetchImpl(resolveUrl, {
         headers: buildHeaders(resolveUrl, cookie, userAgent, parsedUrl.toString()),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(playTimeoutMs),
       });
       apiCalls.push({
         method: 'GET',
@@ -692,8 +713,12 @@ export async function extractMediaPage(
       if (resolveRes.ok) {
         const resolveJson = await resolveRes.json().catch(() => null);
         const { items } = normalizeCoflixResolvePayload(resolveJson);
+        if (resolveJson !== null && items.length === 0) {
+          resolveReturnedEmptyList = true;
+        }
 
-        for (const item of items) {
+        // Résolution parallèle de tous les serveurs /play + wrappers (concurrence 6)
+        await mapPoolSettled(items, 6, async (item) => {
           let candidateUrl = item.url;
           const hops: string[] = [];
 
@@ -704,7 +729,7 @@ export async function extractMediaPage(
               const playRes = await fetchImpl(playUrl, {
                 headers: buildHeaders(playUrl, cookie, userAgent, parsedUrl.toString()),
                 redirect: 'manual',
-                signal: AbortSignal.timeout(timeoutMs),
+                signal: AbortSignal.timeout(playTimeoutMs),
               });
               apiCalls.push({
                 method: 'GET',
@@ -750,7 +775,7 @@ export async function extractMediaPage(
                 cookie,
                 userAgent,
                 fetchImpl,
-                timeoutMs,
+                timeoutMs: wrapperTimeoutMs,
                 allowPrivateInTests,
                 apiCalls,
               });
@@ -771,22 +796,22 @@ export async function extractMediaPage(
               });
             }
           }
-        }
+        });
       }
     } catch (err) {
       warnings.push(`Appel /wp-json/coflix/v1/resolve échoué : ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
-  // Boutons AJAX WordPress / Coflix play directs
-  for (const btn of parsed.playerButtons) {
+  // Boutons AJAX WordPress / Coflix play directs en parallèle (concurrence 6)
+  await mapPoolSettled(parsed.playerButtons, 6, async (btn) => {
     if (btn.key && btn.index !== null) {
       const playUrl = `${sourceOrigin}/wp-json/coflix/v1/play?k=${encodeURIComponent(btn.key)}&i=${encodeURIComponent(btn.index)}`;
       const resolved = await resolveWrapperChain(playUrl, sourceOrigin, {
         cookie,
         userAgent,
         fetchImpl,
-        timeoutMs,
+        timeoutMs: wrapperTimeoutMs,
         allowPrivateInTests,
         apiCalls,
       });
@@ -821,7 +846,7 @@ export async function extractMediaPage(
             'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
           },
           body: form.toString(),
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: AbortSignal.timeout(playTimeoutMs),
         });
 
         apiCalls.push({
@@ -853,7 +878,7 @@ export async function extractMediaPage(
                   cookie,
                   userAgent,
                   fetchImpl,
-                  timeoutMs,
+                  timeoutMs: wrapperTimeoutMs,
                   allowPrivateInTests,
                   apiCalls,
                 })
@@ -877,14 +902,15 @@ export async function extractMediaPage(
         warnings.push(`Erreur admin-ajax (${btn.serverName}): ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-  }
+  });
 
   let levelUsed: ExtractionResult['levelUsed'] = 'A';
 
-  // --- NIVEAU B : Fallback Playwright si 0 lecteur trouvé ou challenge JS ---
+  // --- NIVEAU B : Fallback Playwright intelligent (jamais sur 404/410, 403 non-CF, ou API resolve vide) ---
   if (
     playwrightFallback &&
     lecteursMap.size === 0 &&
+    !resolveReturnedEmptyList &&
     (parsed.pageKind === 'film' || parsed.pageKind === 'episode' || isCloudflare)
   ) {
     const ownedPool = options.playwrightPool ? null : new PlaywrightPool(1);
@@ -894,6 +920,7 @@ export async function extractMediaPage(
     try {
       await pool.withPage(parsedUrl.toString(), cookie, userAgent, async (page) => {
         const interceptedUrls: Array<{ url: string; label: string }> = [];
+        let signalSeq = 0;
 
         page.on('response', async (response) => {
           const rUrl = response.url();
@@ -909,38 +936,69 @@ export async function extractMediaPage(
               const json = JSON.parse(text) as unknown;
               const { items } = normalizeCoflixResolvePayload(json);
               for (const it of items) {
-                if (it.url) interceptedUrls.push({ url: it.url, label: `${it.name} ${it.langue}` });
+                if (it.url) {
+                  interceptedUrls.push({ url: it.url, label: `${it.name} ${it.langue}` });
+                  signalSeq += 1;
+                }
               }
               const extracted = extractEmbedUrlsFromScriptOrHtml(text, sourceOrigin);
               for (const u of extracted) {
                 interceptedUrls.push({ url: u, label: detectProvider(u) });
+                signalSeq += 1;
               }
             } catch {
               // ignore non-json/redirect response bodies
             }
           } else if (/\.(m3u8|mp4)(\?|$)/i.test(lower)) {
             interceptedUrls.push({ url: rUrl, label: 'Direct Stream' });
+            signalSeq += 1;
           }
         });
 
         await page.goto(parsedUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 25000 });
-        await page.waitForTimeout(1500);
+        await page
+          .waitForSelector('iframe[src], .cfp-item, .cfp-menu-btn, .dooplay_player_option', {
+            timeout: 800,
+          })
+          .catch(() => {});
 
-        // Cliquer sur les menus/boutons serveurs Coflix ou génériques
+        const getIframeSrcs = () =>
+          page
+            .evaluate(() =>
+              Array.from(document.querySelectorAll('iframe'))
+                .map((f) => f.getAttribute('src') || f.getAttribute('data-src') || '')
+                .filter(Boolean),
+            )
+            .catch(() => [] as string[]);
+
+        const waitReactiveSignal = async (prevSeq: number, prevIframeCount: number, maxMs = 400) => {
+          const deadline = Date.now() + maxMs;
+          while (Date.now() < deadline) {
+            if (signalSeq > prevSeq) return;
+            const currentIframes = await getIframeSrcs();
+            if (currentIframes.length > prevIframeCount) return;
+            await page.waitForTimeout(50);
+          }
+        };
+
+        // Cliquer uniquement sur les boutons serveurs non encore résolus, avec attente réactive <= 400 ms
+        const clickedLabels = new Set<string>();
         const selectorsToClick = ['.cfp-menu-btn', '.cfp-item', '.cfp-item.is-embed', '.dooplay_player_option'];
         for (const selector of selectorsToClick) {
           const count = await page.locator(selector).count();
           for (let idx = 0; idx < Math.min(count, 12); idx += 1) {
             const btn = page.locator(selector).nth(idx);
             const label = ((await btn.textContent().catch(() => '')) ?? '').trim();
-            await btn.click({ timeout: 2000 }).catch(() => {});
-            await page.waitForTimeout(600);
+            const normalizedLabel = label.toLowerCase();
+            if (normalizedLabel && clickedLabels.has(normalizedLabel)) continue;
+            if (normalizedLabel) clickedLabels.add(normalizedLabel);
 
-            const iframeSrcs = await page.evaluate(() =>
-              Array.from(document.querySelectorAll('iframe'))
-                .map((f) => f.getAttribute('src') || f.getAttribute('data-src') || '')
-                .filter(Boolean),
-            );
+            const prevSeq = signalSeq;
+            const beforeIframes = await getIframeSrcs();
+            await btn.click({ timeout: 2000 }).catch(() => {});
+            await waitReactiveSignal(prevSeq, beforeIframes.length, 400);
+
+            const iframeSrcs = await getIframeSrcs();
             for (const src of iframeSrcs) {
               interceptedUrls.push({ url: src, label });
             }
@@ -958,7 +1016,7 @@ export async function extractMediaPage(
         );
         interceptedUrls.push(...domIframes);
 
-        for (const entry of interceptedUrls) {
+        await mapPoolSettled(interceptedUrls, 6, async (entry) => {
           try {
             const abs = new URL(entry.url, parsedUrl.toString()).toString();
             const finalResolved = isWrapperUrl(abs, sourceOrigin)
@@ -966,7 +1024,7 @@ export async function extractMediaPage(
                   cookie,
                   userAgent,
                   fetchImpl,
-                  timeoutMs,
+                  timeoutMs: wrapperTimeoutMs,
                   allowPrivateInTests,
                   apiCalls,
                 })
@@ -987,7 +1045,7 @@ export async function extractMediaPage(
           } catch {
             // ignore invalid urls
           }
-        }
+        });
 
         levelUsed = 'A+B';
         apiCalls.push({

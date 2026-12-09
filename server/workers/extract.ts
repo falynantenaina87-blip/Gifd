@@ -1,13 +1,14 @@
 import 'dotenv/config';
 import { extractMediaPage, PlaywrightPool } from '../extractor';
+import { selectShardEntries } from '../lib/concurrency';
 import {
   createSupabaseAdminClient,
   insertDiscoveredEpisodeUrls,
-  persistFilmAndLecteurs,
+  persistFilmsAndLecteursBatch,
   sendAlertWebhook,
 } from '../lib/supabase';
 import { isSeriesOrAnimeUrl, parseBooleanFlag } from '../lib/url-filters';
-import type { ExtractionResult, WorkerRuntimeConfig } from '../types';
+import type { ExtractionResult, FilmRecord, LecteurDraft, WorkerRuntimeConfig } from '../types';
 
 function getArgValue(name: string): string | undefined {
   const prefix = `--${name}=`;
@@ -29,7 +30,7 @@ function loadConfig(): WorkerRuntimeConfig {
     1,
     300,
   );
-  const concurrency = parseNum(getArgValue('concurrency') ?? process.env.CONCURRENCY, 20, 1, 35);
+  const concurrency = parseNum(getArgValue('concurrency') ?? process.env.CONCURRENCY, 35, 1, 50);
   const playwrightFallback = parseBooleanFlag(
     getArgValue('playwright-fallback') ?? process.env.PLAYWRIGHT_FALLBACK,
     true,
@@ -38,8 +39,23 @@ function loadConfig(): WorkerRuntimeConfig {
     getArgValue('movies-only') ?? process.env.MOVIES_ONLY,
     true,
   );
+  const shardTotal = parseNum(getArgValue('shard-total') ?? process.env.SHARD_TOTAL, 1, 1, 64);
+  const shardIndex = parseNum(
+    getArgValue('shard-index') ?? process.env.SHARD_INDEX,
+    0,
+    0,
+    shardTotal - 1,
+  );
 
-  return { batchLimit, maxDurationMinutes, concurrency, playwrightFallback, moviesOnly };
+  return {
+    batchLimit,
+    maxDurationMinutes,
+    concurrency,
+    playwrightFallback,
+    moviesOnly,
+    shardIndex,
+    shardTotal,
+  };
 }
 
 interface PendingEntry {
@@ -71,6 +87,12 @@ async function flushResultsBatch(
     attempts: number;
     last_error: string | null;
     scanned_at: string;
+  }> = [];
+
+  const toPersist: Array<{
+    entry: PendingEntry;
+    film: FilmRecord;
+    lecteurs: LecteurDraft[];
   }> = [];
 
   const nowIso = new Date().toISOString();
@@ -124,42 +146,69 @@ async function flushResultsBatch(
       continue;
     }
 
+    toPersist.push({
+      entry,
+      film: result.film,
+      lecteurs: result.lecteurs,
+    });
+  }
+
+  // Enregistrement batch en 2 requêtes Supabase pour tout le lot (au lieu de N+1 fiche par fiche)
+  if (toPersist.length > 0) {
     try {
-      await persistFilmAndLecteurs(supabase, result.film, result.lecteurs);
-      lecteursSaved += result.lecteurs.length;
-      done += 1;
-      statusUpdates.push({
-        url: entry.url,
-        status: 'done',
-        attempts: entry.attempts + 1,
-        last_error: null,
-        scanned_at: nowIso,
-      });
+      const stats = await persistFilmsAndLecteursBatch(
+        supabase,
+        toPersist.map((p) => ({ film: p.film, lecteurs: p.lecteurs })),
+      );
+      done += toPersist.length;
+      lecteursSaved += stats.lecteursSaved;
+      for (const p of toPersist) {
+        statusUpdates.push({
+          url: p.entry.url,
+          status: 'done',
+          attempts: p.entry.attempts + 1,
+          last_error: null,
+          scanned_at: nowIso,
+        });
+      }
     } catch (err) {
-      errorCount += 1;
-      statusUpdates.push({
-        url: entry.url,
-        status: 'error',
-        attempts: entry.attempts + 1,
-        last_error: err instanceof Error ? err.message : String(err),
-        scanned_at: nowIso,
-      });
+      const errMsg = err instanceof Error ? err.message : String(err);
+      errorCount += toPersist.length;
+      for (const p of toPersist) {
+        statusUpdates.push({
+          url: p.entry.url,
+          status: 'error',
+          attempts: p.entry.attempts + 1,
+          last_error: errMsg,
+          scanned_at: nowIso,
+        });
+      }
     }
   }
 
+  const tasks: Array<Promise<void>> = [];
+
   if (discoveredUrlSet.size > 0) {
-    episodesAdded = await insertDiscoveredEpisodeUrls(supabase, Array.from(discoveredUrlSet));
+    tasks.push(
+      insertDiscoveredEpisodeUrls(supabase, Array.from(discoveredUrlSet)).then((count) => {
+        episodesAdded = count;
+      }),
+    );
   }
 
   if (statusUpdates.length > 0) {
-    const { error } = await supabase
-      .from('sitemap_entries')
-      .upsert(statusUpdates, { onConflict: 'url' });
-
-    if (error) {
-      throw new Error(`Erreur mise à jour sitemap_entries : ${error.message}`);
-    }
+    tasks.push(
+      Promise.resolve(
+        supabase.from('sitemap_entries').upsert(statusUpdates, { onConflict: 'url' }),
+      ).then(({ error }) => {
+        if (error) {
+          throw new Error(`Erreur mise à jour sitemap_entries : ${error.message}`);
+        }
+      }),
+    );
   }
+
+  await Promise.all(tasks);
 
   return { done, skipped, error: errorCount, lecteursSaved, episodesAdded };
 }
@@ -171,8 +220,13 @@ async function runExtractionBatch(): Promise<void> {
   const deadlineMs = startTime + config.maxDurationMinutes * 60_000;
 
   console.log(
-    `[Extract] Démarrage — batchLimit=${config.batchLimit}, maxMinutes=${config.maxDurationMinutes}, concurrency=${config.concurrency}, playwrightFallback=${config.playwrightFallback}, moviesOnly=${config.moviesOnly}`,
+    `[Extract] Démarrage — batchLimit=${config.batchLimit}, maxMinutes=${config.maxDurationMinutes}, concurrency=${config.concurrency}, playwrightFallback=${config.playwrightFallback}, moviesOnly=${config.moviesOnly}, shard=${config.shardIndex}/${config.shardTotal}`,
   );
+
+  const fetchWindowLimit =
+    config.shardTotal > 1
+      ? Math.min(config.batchLimit * config.shardTotal, 20000)
+      : config.batchLimit;
 
   // Récupérer d'abord les URLs 'pending', puis compléter avec 'error' (< 3 tentatives)
   const { data: pendingRows, error: pendingErr } = await supabase
@@ -180,16 +234,16 @@ async function runExtractionBatch(): Promise<void> {
     .select('url, lastmod, attempts')
     .eq('status', 'pending')
     .order('lastmod', { ascending: false, nullsFirst: false })
-    .limit(config.batchLimit);
+    .limit(fetchWindowLimit);
 
   if (pendingErr) {
     throw new Error(`Erreur requête sitemap_entries (pending) : ${pendingErr.message}`);
   }
 
-  const queue: PendingEntry[] = [...(pendingRows ?? [])];
+  const rawQueue: PendingEntry[] = [...(pendingRows ?? [])];
 
-  if (queue.length < config.batchLimit) {
-    const remaining = config.batchLimit - queue.length;
+  if (rawQueue.length < fetchWindowLimit) {
+    const remaining = fetchWindowLimit - rawQueue.length;
     const { data: retryRows, error: retryErr } = await supabase
       .from('sitemap_entries')
       .select('url, lastmod, attempts')
@@ -201,17 +255,21 @@ async function runExtractionBatch(): Promise<void> {
     if (retryErr) {
       throw new Error(`Erreur requête sitemap_entries (retry) : ${retryErr.message}`);
     }
-    queue.push(...(retryRows ?? []));
+    rawQueue.push(...(retryRows ?? []));
   }
 
+  const queue = selectShardEntries(rawQueue, config.shardIndex, config.shardTotal, config.batchLimit);
+
   if (queue.length === 0) {
-    console.log('[Extract] Aucune URL pending ou éligible au retry. Fin.');
+    console.log('[Extract] Aucune URL pending ou éligible au retry pour ce shard. Fin.');
     return;
   }
 
   console.log(`[Extract] ${queue.length} URL(s) à traiter.`);
 
-  const pwPool = config.playwrightFallback ? new PlaywrightPool(Math.min(config.concurrency, 4)) : undefined;
+  const pwPool = config.playwrightFallback
+    ? new PlaywrightPool(Math.min(config.concurrency, 6))
+    : undefined;
   let cursor = 0;
   let consecutiveBlocks = 0;
   let circuitBroken = false;
@@ -219,6 +277,7 @@ async function runExtractionBatch(): Promise<void> {
 
   const pendingOutcomes: ProcessedOutcome[] = [];
   let flushInProgress = Promise.resolve();
+  let inFlightFlushes = 0;
 
   const totals = {
     processed: 0,
@@ -233,16 +292,21 @@ async function runExtractionBatch(): Promise<void> {
     if (!force && pendingOutcomes.length < 50) return;
     if (pendingOutcomes.length === 0) return;
     const chunk = pendingOutcomes.splice(0, 50);
+    inFlightFlushes += 1;
     flushInProgress = flushInProgress.then(async () => {
-      const stats = await flushResultsBatch(supabase, chunk, config.moviesOnly);
-      totals.done += stats.done;
-      totals.skipped += stats.skipped;
-      totals.error += stats.error;
-      totals.lecteursSaved += stats.lecteursSaved;
-      totals.episodesAdded += stats.episodesAdded;
-      console.log(
-        `[Extract] Lot enregistré (+${chunk.length}) | done=${totals.done}, skipped=${totals.skipped}, error=${totals.error}, lecteurs=${totals.lecteursSaved}, urls_decouvertes=${totals.episodesAdded}`,
-      );
+      try {
+        const stats = await flushResultsBatch(supabase, chunk, config.moviesOnly);
+        totals.done += stats.done;
+        totals.skipped += stats.skipped;
+        totals.error += stats.error;
+        totals.lecteursSaved += stats.lecteursSaved;
+        totals.episodesAdded += stats.episodesAdded;
+        console.log(
+          `[Extract] Lot enregistré (+${chunk.length}) | done=${totals.done}, skipped=${totals.skipped}, error=${totals.error}, lecteurs=${totals.lecteursSaved}, urls_decouvertes=${totals.episodesAdded}`,
+        );
+      } finally {
+        inFlightFlushes -= 1;
+      }
     });
   };
 
@@ -281,7 +345,9 @@ async function runExtractionBatch(): Promise<void> {
         });
         if (pendingOutcomes.length >= 50) {
           enqueueFlush(false);
-          await flushInProgress;
+          if (inFlightFlushes >= 3) {
+            await flushInProgress;
+          }
         }
         continue;
       }
@@ -311,9 +377,12 @@ async function runExtractionBatch(): Promise<void> {
       }
 
       pendingOutcomes.push({ entry, result });
+      // Double-buffering : les workers continuent pendant les écritures Supabase (< 3 flushes en file)
       if (pendingOutcomes.length >= 50) {
         enqueueFlush(false);
-        await flushInProgress;
+        if (inFlightFlushes >= 3) {
+          await flushInProgress;
+        }
       }
     }
   };
@@ -324,8 +393,8 @@ async function runExtractionBatch(): Promise<void> {
 
     while (pendingOutcomes.length > 0) {
       enqueueFlush(true);
-      await flushInProgress;
     }
+    await flushInProgress;
 
     if (circuitBroken) {
       await sendAlertWebhook('Coupe-circuit anti-blocage déclenché', {

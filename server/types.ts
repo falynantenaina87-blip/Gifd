@@ -94,4 +94,6 @@ export interface WorkerRuntimeConfig {
   concurrency: number;
   playwrightFallback: boolean;
   moviesOnly: boolean;
+  shardIndex: number;
+  shardTotal: number;
 }

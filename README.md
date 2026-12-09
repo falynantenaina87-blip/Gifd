@@ -7,12 +7,12 @@ Worker TypeScript / Node.js 22 stateless conçu pour fonctionner via **GitHub Ac
 ## Architecture
 
 - **Stateless CLI** : aucune mémoire locale persistante entre les exécutions. Toute la file d'attente (`sitemap_entries`) et les données (`films`, `lecteurs`) vivent dans Supabase.
-- **Robot 1 (`npm run worker:sitemap`)** : lit `sitemap_index.xml` (ou `/sitemap.xml`, `/wp-sitemap.xml`), ignore les sitemaps non-médias (`page-sitemap`, `category`, `genre`, `author`, etc.), parse en streaming léger et insère/met à jour par lots de 500.
+- **Robot 1 (`npm run worker:sitemap`)** : lit `sitemap_index.xml` (ou `/sitemap.xml`, `/wp-sitemap.xml`), ignore les sitemaps non-médias (`page-sitemap`, `category`, `genre`, `author`, etc.), traite les sous-sitemaps en parallèle (`CONCURRENCY=8`, max `15`) et insère/met à jour par lots de 500.
 - **Robot 2 (`server/extractor.ts` + `npm run worker:extract`)** :
-  - **Niveau A (HTTP + API REST)** : 20 à 35 workers parallèles (`fetch` + `cheerio`), découverte d'épisodes sur les fiches séries, extraction HTML/JSON-LD/OpenGraph, appels `/wp-json/coflix/v1/resolve` et `/play`, `admin-ajax.php`, et résolution des wrappers (`embed.php`, `video.php`, `atob`, scripts `eval(p,a,c,k,e,d)`).
-  - **Niveau B (Fallback Playwright)** : si aucun lecteur n'est trouvé en Niveau A, lancement de Chromium headless (pool de 3–5 pages) avec blocage images/CSS/polices/trackers, interception réseau et clics automatiques sur les serveurs.
+  - **Niveau A (HTTP + API REST)** : 35 workers parallèles par défaut (max 50), résolution interne parallèle des lecteurs par fiche (concurrence 6), découverte d'épisodes/films, extraction HTML/JSON-LD/OpenGraph, appels `/wp-json/coflix/v1/resolve` et `/play`, `admin-ajax.php`, et résolution des wrappers (`embed.php`, `video.php`, `atob`, scripts `eval(p,a,c,k,e,d)`), avec enregistrement Supabase batch (2 requêtes pour 50 fiches) et sharding optionnel (`shard_index` / `shard_total`).
+  - **Niveau B (Fallback Playwright intelligent)** : déclenché uniquement si nécessaire (jamais sur 404/410, 403 non-Cloudflare ni liste `/resolve` vide) avec Chromium headless (pool de 6 onglets max), blocage images/CSS/polices/trackers et attentes réactives courtes.
   - **Coupe-circuit anti-blocage** : arrêt propre au-delà de 10 erreurs `403` / `429` / Cloudflare consécutives et notification optionnelle via `ALERT_WEBHOOK_URL`.
-- **Robot 3 (`npm run worker:health`)** : revérifie périodiquement les plus anciens lecteurs `actif` pour passer les liens supprimés (`404`, `"video deleted"`) en statut `mort` sans supprimer les fiches.
+- **Robot 3 (`npm run worker:health`)** : revérifie périodiquement les plus anciens lecteurs `actif` via une seule requête `GET` (`Range: bytes=0-32767`, concurrence 30) pour passer les liens supprimés (`404`, `"video deleted"`) en statut `mort` sans supprimer les fiches.
 
 ---
 

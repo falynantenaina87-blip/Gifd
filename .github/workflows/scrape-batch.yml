@@ -12,9 +12,9 @@ on:
         required: false
         default: "40"
       concurrency:
-        description: "Nombre de workers HTTP parallèles (max 35)"
+        description: "Nombre de workers HTTP parallèles (défaut 35, max 50)"
         required: false
-        default: "20"
+        default: "35"
       playwright_fallback:
         description: "Activer le fallback Playwright Chromium (true/false)"
         required: false
@@ -31,11 +31,19 @@ on:
         options:
           - "true"
           - "false"
+      shard_index:
+        description: "Index du shard (0 à shard_total-1) pour répartir sur plusieurs runners"
+        required: false
+        default: "0"
+      shard_total:
+        description: "Nombre total de shards parallèles (1 = désactivé)"
+        required: false
+        default: "1"
   schedule:
     - cron: "0 */4 * * *"
 
 concurrency:
-  group: mediaindex-scrape-batch
+  group: mediaindex-scrape-batch-${{ inputs.shard_index || '0' }}-${{ inputs.shard_total || '1' }}
   cancel-in-progress: false
 
 jobs:
@@ -51,14 +59,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
 
       - name: Installer les dépendances
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install --no-audit --no-fund
-          fi
+        run: npm ci --no-audit --no-fund
 
       - name: Mettre en cache les navigateurs Playwright
         if: ${{ (inputs.playwright_fallback || 'true') == 'true' }}
@@ -88,7 +92,9 @@ jobs:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           BATCH_LIMIT: ${{ inputs.batch_limit || '1500' }}
           MAX_DURATION_MINUTES: ${{ inputs.max_minutes || '40' }}
-          CONCURRENCY: ${{ inputs.concurrency || '20' }}
+          CONCURRENCY: ${{ inputs.concurrency || '35' }}
           PLAYWRIGHT_FALLBACK: ${{ inputs.playwright_fallback || 'true' }}
           MOVIES_ONLY: ${{ inputs.movies_only || 'true' }}
+          SHARD_INDEX: ${{ inputs.shard_index || '0' }}
+          SHARD_TOTAL: ${{ inputs.shard_total || '1' }}
         run: npm run worker:extract

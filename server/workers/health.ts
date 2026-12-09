@@ -22,6 +22,35 @@ function getArgValue(name: string): string | undefined {
   return match ? match.slice(prefix.length) : undefined;
 }
 
+async function readLimitedText(res: Response, maxBytes = 32768): Promise<string> {
+  if (!res.body) {
+    return (await res.text().catch(() => '')).slice(0, maxBytes);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let received = 0;
+  let result = '';
+
+  try {
+    while (received < maxBytes) {
+      const { value, done } = await reader.read();
+      if (done || !value) break;
+      const remaining = maxBytes - received;
+      const chunk = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      received += chunk.byteLength;
+      result += decoder.decode(chunk, { stream: true });
+      if (received >= maxBytes) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+    }
+    result += decoder.decode();
+    return result;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function checkPlayerUrl(
   url: string,
   userAgent: string,
@@ -35,39 +64,31 @@ async function checkPlayerUrl(
   const headers = {
     'User-Agent': userAgent,
     'Accept-Language': 'fr-FR,fr;q=0.9,en-US;q=0.8',
+    Range: 'bytes=0-32767',
   };
 
   try {
-    const headRes = await proxiedFetch(url, {
-      method: 'HEAD',
-      headers,
-      redirect: 'follow',
-      signal: AbortSignal.timeout(12000),
-    });
-
-    if (headRes.status === 404 || headRes.status === 410) {
-      return { alive: false, reason: `HTTP ${headRes.status}` };
-    }
-
-    // Beaucoup d'hébergeurs retournent HTTP 200 avec une page "Video deleted" -> GET léger
     const getRes = await proxiedFetch(url, {
       method: 'GET',
       headers,
       redirect: 'follow',
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(8000),
     });
 
     if (getRes.status === 404 || getRes.status === 410) {
+      await getRes.body?.cancel().catch(() => {});
       return { alive: false, reason: `HTTP ${getRes.status}` };
     }
 
     const contentType = (getRes.headers.get('content-type') ?? '').toLowerCase();
     if (contentType.includes('text/html') || contentType.includes('text/plain')) {
-      const text = (await getRes.text()).slice(0, 32768).toLowerCase();
+      const text = (await readLimitedText(getRes, 32768)).toLowerCase();
       const matched = DEAD_VIDEO_MARKERS.find((m) => text.includes(m));
       if (matched) {
         return { alive: false, reason: `Contenu mort (${matched})` };
       }
+    } else {
+      await getRes.body?.cancel().catch(() => {});
     }
 
     return { alive: true, reason: `HTTP ${getRes.status}` };
@@ -84,13 +105,15 @@ async function runHealthCheck(): Promise<void> {
   const limitRaw = getArgValue('limit') ?? process.env.HEALTH_BATCH_LIMIT ?? '500';
   const batchLimit = Math.min(Math.max(Number.parseInt(limitRaw, 10) || 500, 1), 5000);
   const concurrency = Math.min(
-    Math.max(Number.parseInt(process.env.CONCURRENCY ?? '15', 10) || 15, 1),
-    30,
+    Math.max(Number.parseInt(process.env.CONCURRENCY ?? '30', 10) || 30, 1),
+    50,
   );
   const userAgent = process.env.SOURCE_USER_AGENT ?? DEFAULT_USER_AGENT;
   const supabase = createSupabaseAdminClient();
 
-  console.log(`[Health] Vérification de ${batchLimit} lecteur(s) actifs les plus anciens...`);
+  console.log(
+    `[Health] Vérification de ${batchLimit} lecteur(s) actifs les plus anciens (concurrency=${concurrency})...`,
+  );
 
   const { data: lecteurs, error } = await supabase
     .from('lecteurs')

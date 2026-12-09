@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { FilmRecord, LecteurDraft, SitemapEntryRecord } from '../types';
+import { runPool } from './concurrency';
 
 export function detectSupabaseKeyRole(
   key: string,
@@ -101,8 +102,9 @@ export async function upsertSitemapBatch(
   const urls = Array.from(dedupedMap.keys());
   const existingByUrl = new Map<string, { lastmod: string | null; status: string }>();
 
-  // PostgREST envoie .in('url', ...) dans l'URL GET : découper par taille pour éviter HTTP 414/431 ("Request headers too large")
-  for (const urlChunk of chunkUrlsForQuery(urls, 3000, 35)) {
+  // PostgREST envoie .in('url', ...) dans l'URL GET : découper par taille et paralléliser par 4
+  const urlChunks = chunkUrlsForQuery(urls, 3000, 35);
+  await runPool(urlChunks, 4, async (urlChunk) => {
     const { data: existingRows, error: selectError } = await supabase
       .from('sitemap_entries')
       .select('url, lastmod, status')
@@ -118,7 +120,7 @@ export async function upsertSitemapBatch(
     for (const row of existingRows ?? []) {
       existingByUrl.set(row.url, { lastmod: row.lastmod, status: row.status });
     }
-  }
+  });
 
   const toUpsert: SitemapEntryRecord[] = [];
   let inserted = 0;
@@ -264,6 +266,108 @@ export async function persistFilmAndLecteurs(
   }
 
   return filmId;
+}
+
+export async function persistFilmsAndLecteursBatch(
+  supabase: SupabaseClient,
+  entries: Array<{ film: FilmRecord; lecteurs: LecteurDraft[] }>,
+): Promise<{ filmsSaved: number; lecteursSaved: number }> {
+  if (entries.length === 0) {
+    return { filmsSaved: 0, lecteursSaved: 0 };
+  }
+
+  // Dédupliquer par url_source dans le lot (PostgreSQL interdit deux fois la même clé dans un même ON CONFLICT)
+  const dedupedBySource = new Map<string, { film: FilmRecord; lecteurs: LecteurDraft[] }>();
+  for (const entry of entries) {
+    dedupedBySource.set(entry.film.url_source, entry);
+  }
+
+  const uniqueEntries = Array.from(dedupedBySource.values());
+  const filmPayloads = uniqueEntries.map(({ film }) => ({
+    media_type: film.media_type,
+    titre: film.titre,
+    titre_serie: film.titre_serie,
+    saison: film.saison,
+    episode: film.episode,
+    code_episode: film.code_episode,
+    annee: film.annee,
+    slug: film.slug,
+    cle_tri: film.cle_tri,
+    tmdb_id: film.tmdb_id,
+    poster_url: film.poster_url,
+    synopsis: film.synopsis,
+    url_source: film.url_source,
+    lastmod: film.lastmod,
+  }));
+
+  // Requête 1 : 1 seul POST batch pour tous les films du lot avec return=representation
+  const { data: upsertedFilms, error: filmsErr } = await supabase
+    .from('films')
+    .upsert(filmPayloads, { onConflict: 'url_source' })
+    .select('id, url_source');
+
+  if (filmsErr || !upsertedFilms) {
+    throw new Error(`Erreur batch upsert films (${uniqueEntries.length}) : ${filmsErr?.message ?? 'aucune donnée'}`);
+  }
+
+  const idBySourceUrl = new Map<string, number>();
+  for (const row of upsertedFilms as Array<{ id: number; url_source: string }>) {
+    idBySourceUrl.set(row.url_source, row.id);
+  }
+
+  const now = new Date().toISOString();
+  const dedupedLecteurs = new Map<
+    string,
+    {
+      film_id: number;
+      nom_serveur: string;
+      fournisseur: string;
+      langue: string;
+      qualite: string;
+      url_iframe: string;
+      statut: string;
+      date_verification: string;
+    }
+  >();
+
+  for (const { film, lecteurs } of uniqueEntries) {
+    const filmId = idBySourceUrl.get(film.url_source);
+    if (!filmId) continue;
+
+    for (const l of lecteurs) {
+      const compositeKey = `${filmId}::${l.url_iframe}`;
+      if (!dedupedLecteurs.has(compositeKey)) {
+        dedupedLecteurs.set(compositeKey, {
+          film_id: filmId,
+          nom_serveur: l.nom_serveur,
+          fournisseur: l.fournisseur,
+          langue: l.langue,
+          qualite: l.qualite,
+          url_iframe: l.url_iframe,
+          statut: l.statut ?? 'actif',
+          date_verification: now,
+        });
+      }
+    }
+  }
+
+  // Requête 2 : POST batch pour tous les lecteurs du lot (par tranches de 200 max)
+  const lecteurRows = Array.from(dedupedLecteurs.values());
+  for (let i = 0; i < lecteurRows.length; i += 200) {
+    const chunk = lecteurRows.slice(i, i + 200);
+    const { error: lecteursErr } = await supabase
+      .from('lecteurs')
+      .upsert(chunk, { onConflict: 'film_id,url_iframe' });
+
+    if (lecteursErr) {
+      throw new Error(`Erreur batch upsert lecteurs (${chunk.length}) : ${lecteursErr.message}`);
+    }
+  }
+
+  return {
+    filmsSaved: upsertedFilms.length,
+    lecteursSaved: lecteurRows.length,
+  };
 }
 
 export async function sendAlertWebhook(title: string, details: Record<string, unknown>): Promise<void> {
