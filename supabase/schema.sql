@@ -107,3 +107,9 @@ SELECT
   l.date_verification
 FROM public.films f
 LEFT JOIN public.lecteurs l ON l.film_id = f.id;
+
+-- 6. Droits explicites pour le rôle service_role (requis pour les workers CLI)
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON TABLE public.films, public.lecteurs, public.sitemap_entries TO service_role;
+GRANT SELECT ON TABLE public.catalogue_complet TO service_role;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;

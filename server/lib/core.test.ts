@@ -11,7 +11,7 @@ import {
   looksLikeXmlSitemap,
 } from './sitemap-helpers';
 import { validateExternalHttpUrl } from './ssrf';
-import { chunkUrlsForQuery } from './supabase';
+import { chunkUrlsForQuery, detectSupabaseKeyRole } from './supabase';
 import { decodeAtobCalls, extractEmbedUrlsFromScriptOrHtml, unpackDeanEdwards } from './unpacker';
 import {
   detectProvider,
@@ -299,5 +299,16 @@ test('chunkUrlsForQuery keeps each PostgREST GET .in() batch under max encoded b
     const encodedSize = chunk.reduce((acc, u) => acc + encodeURIComponent(u).length + 3, 0);
     assert.ok(encodedSize <= 3000);
   }
+});
+
+test('detectSupabaseKeyRole identifies anon/publishable keys vs service_role/secret keys', () => {
+  const makeJwt = (role: string) =>
+    `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.sig`;
+
+  assert.equal(detectSupabaseKeyRole('sb_publishable_abc123'), 'anon');
+  assert.equal(detectSupabaseKeyRole('sb_secret_xyz989'), 'service_role');
+  assert.equal(detectSupabaseKeyRole(makeJwt('anon')), 'anon');
+  assert.equal(detectSupabaseKeyRole(makeJwt('service_role')), 'service_role');
+  assert.equal(detectSupabaseKeyRole('not-a-jwt'), 'unknown');
 });
 

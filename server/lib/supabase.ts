@@ -1,6 +1,32 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { FilmRecord, LecteurDraft, SitemapEntryRecord } from '../types';
 
+export function detectSupabaseKeyRole(
+  key: string,
+): 'service_role' | 'anon' | 'authenticated' | 'unknown' {
+  const trimmed = key.trim();
+  if (!trimmed) return 'unknown';
+  if (trimmed.startsWith('sb_publishable_')) return 'anon';
+  if (trimmed.startsWith('sb_secret_')) return 'service_role';
+
+  const parts = trimmed.split('.');
+  if (parts.length === 3 && parts[1]) {
+    try {
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const payload = JSON.parse(Buffer.from(b64, 'base64').toString('utf8')) as Record<
+        string,
+        unknown
+      >;
+      if (payload.role === 'service_role') return 'service_role';
+      if (payload.role === 'anon') return 'anon';
+      if (payload.role === 'authenticated') return 'authenticated';
+    } catch {
+      return 'unknown';
+    }
+  }
+  return 'unknown';
+}
+
 export function createSupabaseAdminClient(): SupabaseClient {
   const url = process.env.SUPABASE_URL?.trim();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -8,6 +34,13 @@ export function createSupabaseAdminClient(): SupabaseClient {
   if (!url || !serviceKey) {
     throw new Error(
       'Variables manquantes : SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY doivent être définies dans l’environnement.',
+    );
+  }
+
+  const keyRole = detectSupabaseKeyRole(serviceKey);
+  if (keyRole === 'anon' || keyRole === 'authenticated') {
+    throw new Error(
+      `Clé Supabase invalide : SUPABASE_SERVICE_ROLE_KEY contient une clé publique (${keyRole}). Utilisez la clé secrète "service_role" (ou "sb_secret_...") dans Supabase → Project Settings → API.`,
     );
   }
 
@@ -76,7 +109,10 @@ export async function upsertSitemapBatch(
       .in('url', urlChunk);
 
     if (selectError) {
-      throw new Error(`Erreur lecture Supabase sitemap_entries : ${selectError.message}`);
+      const permHint = /permission denied/i.test(selectError.message)
+        ? ' (Vérifiez que SUPABASE_SERVICE_ROLE_KEY est la clé "service_role"/"sb_secret_" et exécutez GRANT ALL ON TABLE public.films, public.lecteurs, public.sitemap_entries TO service_role; dans Supabase SQL Editor.)'
+        : '';
+      throw new Error(`Erreur lecture Supabase sitemap_entries : ${selectError.message}${permHint}`);
     }
 
     for (const row of existingRows ?? []) {
