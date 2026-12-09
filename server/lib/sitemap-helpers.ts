@@ -74,3 +74,75 @@ export function buildCandidateSitemapUrls(baseUrl: URL, robotsSitemaps: string[]
 
   return Array.from(candidates);
 }
+
+const MEDIA_LINK_HINT_RE =
+  /\/(?:film|films|movie|movies|serie|series|tv|anime|animes|episode|episodes|regarder|voir|streaming)\//i;
+
+export function extractMediaLinksFromHtml(
+  html: string,
+  pageUrl: string,
+  origin: string,
+): { mediaUrls: string[]; nextPageUrls: string[] } {
+  const mediaUrls = new Set<string>();
+  const nextPageUrls = new Set<string>();
+
+  const hrefRegex = /<a\b[^>]*href=['"]([^'"#]+)['"][^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = hrefRegex.exec(html)) !== null) {
+    const rawHref = m[1].trim();
+    if (!rawHref || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:')) {
+      continue;
+    }
+
+    let abs: URL;
+    try {
+      abs = new URL(rawHref, pageUrl);
+    } catch {
+      continue;
+    }
+
+    if (abs.origin !== origin) continue;
+    const cleanUrl = `${abs.origin}${abs.pathname}${abs.search}`;
+    const lowerPath = abs.pathname.toLowerCase();
+
+    if (/\/page\/\d+\/?$/i.test(lowerPath)) {
+      nextPageUrls.add(cleanUrl);
+      continue;
+    }
+
+    if (
+      MEDIA_LINK_HINT_RE.test(lowerPath) &&
+      !/^\/(?:films|movies|series|animes|episodes)\/?$/i.test(lowerPath)
+    ) {
+      mediaUrls.add(cleanUrl);
+    }
+  }
+
+  return {
+    mediaUrls: Array.from(mediaUrls),
+    nextPageUrls: Array.from(nextPageUrls),
+  };
+}
+
+export function extractWpRestUrls(payload: unknown): Array<{ loc: string; lastmod: string | null }> {
+  if (!Array.isArray(payload)) return [];
+  const results: Array<{ loc: string; lastmod: string | null }> = [];
+  for (const entry of payload) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const link = typeof rec.link === 'string' ? rec.link.trim() : '';
+    if (!link.startsWith('http')) continue;
+    const rawDate =
+      (typeof rec.modified_gmt === 'string' && rec.modified_gmt) ||
+      (typeof rec.modified === 'string' && rec.modified) ||
+      null;
+    let lastmod: string | null = null;
+    if (rawDate) {
+      const d = new Date(rawDate.endsWith('Z') ? rawDate : `${rawDate}Z`);
+      if (!Number.isNaN(d.getTime())) lastmod = d.toISOString();
+    }
+    results.push({ loc: link, lastmod });
+  }
+  return results;
+}
+

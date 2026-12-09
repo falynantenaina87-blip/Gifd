@@ -5,7 +5,9 @@ import { detectCloudflareChallenge, parseHtmlPage } from './metadata-parser';
 import { createSampleFetch } from './sample-fixtures';
 import {
   buildCandidateSitemapUrls,
+  extractMediaLinksFromHtml,
   extractRobotsSitemaps,
+  extractWpRestUrls,
   looksLikeXmlSitemap,
 } from './sitemap-helpers';
 import { validateExternalHttpUrl } from './ssrf';
@@ -191,5 +193,31 @@ test('parseCookieHeader and sanitizeCookieHeader strip invalid fields, prefixes,
     secure: true,
   });
   assert.equal(hostParsed[2].value, 'GS2.1.s1796821226$o2$g1');
+});
+
+test('extractMediaLinksFromHtml and extractWpRestUrls discover catalog items from blocked-sitemap sites', () => {
+  const html = `
+    <a href="/film/dune-2021/">Dune</a>
+    <a href="/serie/fallout/">Fallout</a>
+    <a href="/films/page/2/">Page 2</a>
+    <a href="https://external.site/film/nope/">External</a>
+  `;
+  const { mediaUrls, nextPageUrls } = extractMediaLinksFromHtml(
+    html,
+    'https://coflix.red/films/',
+    'https://coflix.red',
+  );
+  assert.deepEqual(mediaUrls, [
+    'https://coflix.red/film/dune-2021/',
+    'https://coflix.red/serie/fallout/',
+  ]);
+  assert.deepEqual(nextPageUrls, ['https://coflix.red/films/page/2/']);
+
+  const wp = extractWpRestUrls([
+    { link: 'https://coflix.red/film/alien-1979/', modified_gmt: '2026-12-01T10:00:00' },
+  ]);
+  assert.equal(wp.length, 1);
+  assert.equal(wp[0].loc, 'https://coflix.red/film/alien-1979/');
+  assert.equal(wp[0].lastmod, '2026-12-01T10:00:00.000Z');
 });
 

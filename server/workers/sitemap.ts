@@ -7,7 +7,9 @@ import { detectCloudflareChallenge } from '../lib/metadata-parser';
 import { proxiedFetch } from '../lib/proxy-fetch';
 import {
   buildCandidateSitemapUrls,
+  extractMediaLinksFromHtml,
   extractRobotsSitemaps,
+  extractWpRestUrls,
   looksLikeXmlSitemap,
 } from '../lib/sitemap-helpers';
 import { validateExternalHttpUrl } from '../lib/ssrf';
@@ -318,7 +320,10 @@ async function runSitemapDiscovery(): Promise<void> {
   const pwRaw = (process.env.PLAYWRIGHT_FALLBACK ?? 'true').toLowerCase();
   const playwrightFallback = pwRaw !== 'false' && pwRaw !== '0' && pwRaw !== 'no';
 
-  // 1. Découvrir les sitemaps déclarés dans /robots.txt si disponibles
+  // 1. Vérifier l'accès à la page d'accueil et découvrir les sitemaps via /robots.txt
+  const homeAttempt = await fetchHttpText(`${origin}/`, origin, cookie, userAgent);
+  console.log(`[Sitemap] Accueil ${origin}/ -> ${homeAttempt.diagnostic}`);
+
   let robotsSitemaps: string[] = [];
   const robotsAttempt = await fetchHttpText(`${origin}/robots.txt`, origin, cookie, userAgent);
   if (robotsAttempt.ok) {
@@ -377,14 +382,93 @@ async function runSitemapDiscovery(): Promise<void> {
       }
     }
 
+    // 4. Fallback Découverte HTML / WP REST si les sitemaps XML sont bloqués (ex. 403 nginx) mais le site répond
     if (!rootParsed) {
+      const discovered = new Map<string, string | null>();
+      const wpEndpoints = [
+        '/wp-json/wp/v2/posts?per_page=100&page=1',
+        '/wp-json/wp/v2/movies?per_page=100&page=1',
+        '/wp-json/wp/v2/series?per_page=100&page=1',
+        '/wp-json/wp/v2/animes?per_page=100&page=1',
+      ];
+
+      for (const ep of wpEndpoints) {
+        const res = await fetchHttpText(`${origin}${ep}`, origin, cookie, userAgent);
+        if (res.ok) {
+          try {
+            const items = extractWpRestUrls(JSON.parse(res.body));
+            for (const it of items) {
+              if (!isEditorialOrIgnoredUrl(it.loc)) discovered.set(it.loc, it.lastmod);
+            }
+          } catch {
+            // ignore non-json
+          }
+        }
+      }
+
+      if (homeAttempt.ok) {
+        const maxPages = Math.min(
+          Math.max(Number.parseInt(process.env.DISCOVERY_MAX_PAGES ?? '25', 10) || 25, 1),
+          100,
+        );
+        const seedArchives = [`${origin}/`, `${origin}/films/`, `${origin}/series/`, `${origin}/animes/`];
+        const visitedPages = new Set<string>();
+        const pageQueue: string[] = [...seedArchives];
+
+        while (pageQueue.length > 0 && visitedPages.size < maxPages) {
+          const pageUrl = pageQueue.shift()!;
+          if (visitedPages.has(pageUrl)) continue;
+          visitedPages.add(pageUrl);
+
+          const htmlRes =
+            pageUrl === `${origin}/` && homeAttempt.ok
+              ? homeAttempt
+              : await fetchHttpText(pageUrl, origin, cookie, userAgent);
+          if (!htmlRes.ok) continue;
+
+          const { mediaUrls, nextPageUrls } = extractMediaLinksFromHtml(
+            htmlRes.body,
+            pageUrl,
+            origin,
+          );
+          for (const mUrl of mediaUrls) {
+            if (!isEditorialOrIgnoredUrl(mUrl) && !discovered.has(mUrl)) {
+              discovered.set(mUrl, null);
+            }
+          }
+          for (const nextUrl of nextPageUrls) {
+            if (!visitedPages.has(nextUrl) && pageQueue.length < maxPages) {
+              pageQueue.push(nextUrl);
+            }
+          }
+        }
+      }
+
+      if (discovered.size > 0) {
+        const items = Array.from(discovered.entries()).map(([loc, lastmod]) => ({ loc, lastmod }));
+        let totalInserted = 0;
+        let totalUpdated = 0;
+        let totalSkipped = 0;
+        for (let i = 0; i < items.length; i += 500) {
+          const stats = await upsertSitemapBatch(supabase, items.slice(i, i + 500));
+          totalInserted += stats.inserted;
+          totalUpdated += stats.updated;
+          totalSkipped += stats.skippedUnchanged;
+        }
+        console.log(
+          `[Sitemap] Découverte REST/HTML fallback terminée (sitemaps XML bloqués). URLs=${items.length}, nouvelles=${totalInserted}, mises_a_jour=${totalUpdated}, inchangees=${totalSkipped}`,
+        );
+        return;
+      }
+
       const summary = attemptDiagnostics.slice(0, 6).join(' | ');
       const message =
-        `Aucun sitemap valide trouvé sur ${origin}. ` +
-        `Vérifiez SOURCE_BASE_URL, SOURCE_COOKIE/SOURCE_USER_AGENT (Cloudflare peut bloquer les IP datacenter GitHub Actions, ex. code 1005) ou configurez SOURCE_PROXY_URL. ` +
+        `Aucun sitemap valide ni contenu accessible sur ${origin} (Accueil: ${homeAttempt.diagnostic}). ` +
+        `Si l'accueil retourne aussi HTTP 403 (nginx/Cloudflare), l'IP du proxy Webshare gratuit ou des runners GitHub est bloquée par le site cible : essayez une autre IP/proxy résidentiel dans SOURCE_PROXY_URL ou un autre domaine miroir dans SOURCE_BASE_URL. ` +
         `Détails : ${summary}`;
       await sendAlertWebhook('Échec découverte Sitemap', {
         Source: origin,
+        Accueil: homeAttempt.diagnostic,
         Diagnostics: summary,
       });
       throw new Error(message);
