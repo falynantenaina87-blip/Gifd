@@ -20,6 +20,35 @@ export function createSupabaseAdminClient(): SupabaseClient {
   });
 }
 
+export function chunkUrlsForQuery(
+  urls: string[],
+  maxEncodedBytes = 3000,
+  maxCount = 35,
+): string[][] {
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  let currentBytes = 0;
+
+  for (const url of urls) {
+    const encodedLen = encodeURIComponent(url).length + 3;
+    if (
+      current.length > 0 &&
+      (current.length >= maxCount || currentBytes + encodedLen > maxEncodedBytes)
+    ) {
+      chunks.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push(url);
+    currentBytes += encodedLen;
+  }
+
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+  return chunks;
+}
+
 export async function upsertSitemapBatch(
   supabase: SupabaseClient,
   items: Array<{ loc: string; lastmod: string | null }>,
@@ -37,18 +66,22 @@ export async function upsertSitemapBatch(
   }
 
   const urls = Array.from(dedupedMap.keys());
-  const { data: existingRows, error: selectError } = await supabase
-    .from('sitemap_entries')
-    .select('url, lastmod, status')
-    .in('url', urls);
-
-  if (selectError) {
-    throw new Error(`Erreur lecture sitemap_entries : ${selectError.message}`);
-  }
-
   const existingByUrl = new Map<string, { lastmod: string | null; status: string }>();
-  for (const row of existingRows ?? []) {
-    existingByUrl.set(row.url, { lastmod: row.lastmod, status: row.status });
+
+  // PostgREST envoie .in('url', ...) dans l'URL GET : découper par taille pour éviter HTTP 414/431 ("Request headers too large")
+  for (const urlChunk of chunkUrlsForQuery(urls, 3000, 35)) {
+    const { data: existingRows, error: selectError } = await supabase
+      .from('sitemap_entries')
+      .select('url, lastmod, status')
+      .in('url', urlChunk);
+
+    if (selectError) {
+      throw new Error(`Erreur lecture Supabase sitemap_entries : ${selectError.message}`);
+    }
+
+    for (const row of existingRows ?? []) {
+      existingByUrl.set(row.url, { lastmod: row.lastmod, status: row.status });
+    }
   }
 
   const toUpsert: SitemapEntryRecord[] = [];
@@ -88,13 +121,14 @@ export async function upsertSitemapBatch(
     }
   }
 
-  if (toUpsert.length > 0) {
+  for (let i = 0; i < toUpsert.length; i += 250) {
+    const chunk = toUpsert.slice(i, i + 250);
     const { error: upsertError } = await supabase
       .from('sitemap_entries')
-      .upsert(toUpsert, { onConflict: 'url' });
+      .upsert(chunk, { onConflict: 'url' });
 
     if (upsertError) {
-      throw new Error(`Erreur upsert sitemap_entries : ${upsertError.message}`);
+      throw new Error(`Erreur upsert Supabase sitemap_entries : ${upsertError.message}`);
     }
   }
 

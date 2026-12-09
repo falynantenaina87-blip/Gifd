@@ -11,6 +11,7 @@ import {
   looksLikeXmlSitemap,
 } from './sitemap-helpers';
 import { validateExternalHttpUrl } from './ssrf';
+import { chunkUrlsForQuery } from './supabase';
 import { decodeAtobCalls, extractEmbedUrlsFromScriptOrHtml, unpackDeanEdwards } from './unpacker';
 import {
   detectProvider,
@@ -283,5 +284,20 @@ test('MOVIES_ONLY filters exclude series/animes/episodes while keeping feature f
     'https://coflix.red/film/matrix-1999/',
     'https://coflix.red/film/matrix-reloaded-2003/',
   ]);
+});
+
+test('chunkUrlsForQuery keeps each PostgREST GET .in() batch under max encoded bytes', () => {
+  const longUrls = Array.from(
+    { length: 120 },
+    (_, idx) => `https://exemple-streaming.com/film/un-titre-de-film-tres-long-numero-${idx}-streaming-vf-hd/`,
+  );
+  const chunks = chunkUrlsForQuery(longUrls, 3000, 35);
+  assert.ok(chunks.length >= 4);
+  assert.equal(chunks.flat().length, 120);
+  for (const chunk of chunks) {
+    assert.ok(chunk.length <= 35);
+    const encodedSize = chunk.reduce((acc, u) => acc + encodeURIComponent(u).length + 3, 0);
+    assert.ok(encodedSize <= 3000);
+  }
 });
 
