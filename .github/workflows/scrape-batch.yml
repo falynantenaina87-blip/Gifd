@@ -12,9 +12,9 @@ on:
         required: false
         default: "40"
       concurrency:
-        description: "Nombre de workers HTTP parallèles (défaut 25, max 50)"
+        description: "Nombre de workers HTTP parallèles (défaut 12, max 50)"
         required: false
-        default: "25"
+        default: "12"
       playwright_fallback:
         description: "Activer le fallback Playwright Chromium (true/false)"
         required: false
@@ -95,7 +95,7 @@ jobs:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           BATCH_LIMIT: ${{ inputs.batch_limit || '1500' }}
           MAX_DURATION_MINUTES: ${{ inputs.max_minutes || '40' }}
-          CONCURRENCY: ${{ inputs.concurrency || '25' }}
+          CONCURRENCY: ${{ inputs.concurrency || '12' }}
           PLAYWRIGHT_FALLBACK: ${{ inputs.playwright_fallback || 'true' }}
           MOVIES_ONLY: ${{ inputs.movies_only || 'true' }}
           SHARD_INDEX: ${{ inputs.shard_index || '0' }}

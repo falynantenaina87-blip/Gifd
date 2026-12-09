@@ -34,7 +34,7 @@ function loadConfig(): WorkerRuntimeConfig {
     1,
     300,
   );
-  const concurrency = parseNum(getArgValue('concurrency') ?? process.env.CONCURRENCY, 25, 1, 50);
+  const concurrency = parseNum(getArgValue('concurrency') ?? process.env.CONCURRENCY, 12, 1, 50);
   const playwrightFallback = parseBooleanFlag(
     getArgValue('playwright-fallback') ?? process.env.PLAYWRIGHT_FALLBACK,
     true,
@@ -88,7 +88,7 @@ async function flushResultsBatch(
   const discoveredUrlSet = new Set<string>();
   const statusUpdates: Array<{
     url: string;
-    status: 'done' | 'skipped' | 'error';
+    status: 'done' | 'skipped' | 'error' | 'pending';
     attempts: number;
     last_error: string | null;
     scanned_at: string;
@@ -136,10 +136,17 @@ async function flushResultsBatch(
         diagState.zeroLecteurLogged += 1;
         console.warn(formatZeroLecteurDiagnostics(result, diagState.zeroLecteurLogged));
       }
+
+      const isTransientBlock =
+        result.blockedReason === 'rate_limit' ||
+        result.blockedReason === 'cloudflare' ||
+        result.httpStatus === 429 ||
+        result.httpStatus === 403;
+
       statusUpdates.push({
         url: entry.url,
-        status: 'error',
-        attempts: entry.attempts + 1,
+        status: isTransientBlock ? 'pending' : 'error',
+        attempts: isTransientBlock ? entry.attempts : entry.attempts + 1,
         last_error: action.lastError,
         scanned_at: nowIso,
       });
@@ -287,6 +294,7 @@ async function runExtractionBatch(): Promise<void> {
 
       let cursor = 0;
       let consecutiveBlocks = 0;
+      let globalPauseUntil = 0;
       const pendingOutcomes: ProcessedOutcome[] = [];
       let flushInProgress = Promise.resolve();
       let inFlightFlushes = 0;
@@ -318,6 +326,11 @@ async function runExtractionBatch(): Promise<void> {
           if (Date.now() >= deadlineMs) {
             timeLimitReached = true;
             break;
+          }
+
+          if (Date.now() < globalPauseUntil) {
+            const waitMs = Math.max(globalPauseUntil - Date.now(), 200);
+            await new Promise((r) => setTimeout(r, waitMs));
           }
 
           const idx = cursor;
@@ -370,16 +383,19 @@ async function runExtractionBatch(): Promise<void> {
 
           if (isFatalPageBlock) {
             consecutiveBlocks += 1;
-            if (consecutiveBlocks >= 12) {
+            if (consecutiveBlocks >= 6 && Date.now() >= globalPauseUntil) {
+              globalPauseUntil = Date.now() + 60000;
               console.warn(
-                `[Extract] Ralentissement Cloudflare/429 détecté (${consecutiveBlocks} blocages consécutifs). Pause de courtoisie de 15s pour laisser le site respirer...`,
+                `[Extract] Ralentissement Cloudflare/429 global détecté (${consecutiveBlocks} blocages consécutifs). Silence radio de 60s pour TOUS les workers pour réinitialiser la fenêtre Cloudflare...`,
               );
-              await new Promise((resolve) => setTimeout(resolve, 15000));
               consecutiveBlocks = 0;
             }
-          } else {
+          } else if (result.httpStatus === 200) {
             consecutiveBlocks = 0;
           }
+
+          // Pacing de courtoisie de 150ms par worker pour ne pas dépasser les quotas du pare-feu
+          await new Promise((r) => setTimeout(r, 150));
 
           pendingOutcomes.push({ entry, result });
           if (pendingOutcomes.length >= 50) {

@@ -780,7 +780,7 @@ export async function extractMediaPage(
   const html = await pageRes.text();
   const isCloudflare = detectCloudflareChallenge(html, pageRes.status);
 
-  if (pageRes.status === 429) {
+  if (pageRes.status === 429 && !playwrightFallback) {
     return {
       url: targetUrl,
       pageKind: 'error',
@@ -798,7 +798,7 @@ export async function extractMediaPage(
     };
   }
 
-  if (pageRes.status === 403 && !isCloudflare) {
+  if (pageRes.status === 403 && !isCloudflare && !playwrightFallback) {
     return {
       url: targetUrl,
       pageKind: 'error',
