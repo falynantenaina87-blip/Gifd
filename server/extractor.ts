@@ -3,6 +3,7 @@ import {
   detectCloudflareChallenge,
   parseHtmlPage,
 } from './lib/metadata-parser';
+import { proxiedFetch } from './lib/proxy-fetch';
 import { validateExternalHttpUrl } from './lib/ssrf';
 import { extractEmbedUrlsFromScriptOrHtml } from './lib/unpacker';
 import {
@@ -498,7 +499,7 @@ export async function extractMediaPage(
   const startedAt = Date.now();
   const cookie = options.cookie ?? process.env.SOURCE_COOKIE ?? '';
   const userAgent = options.userAgent ?? process.env.SOURCE_USER_AGENT ?? DEFAULT_USER_AGENT;
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? proxiedFetch;
   const timeoutMs = options.timeoutMs ?? 15000;
   const allowPrivateInTests = options.allowPrivateInTests ?? false;
   const playwrightFallback = options.playwrightFallback ?? true;

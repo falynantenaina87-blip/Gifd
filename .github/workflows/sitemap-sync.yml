@@ -7,6 +7,10 @@ on:
         description: "URL de base optionnelle du site source (sinon secret SOURCE_BASE_URL)"
         required: false
         default: ""
+      sitemap_file:
+        description: "Chemin optionnel d'un fichier XML/.xml.gz local du dépôt à importer"
+        required: false
+        default: ""
       playwright_fallback:
         description: "Activer le fallback Playwright Chromium si HTTP bloqué (true/false)"
         required: false
@@ -24,7 +28,7 @@ concurrency:
 
 jobs:
   sitemap-sync:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 25
 
     steps:
@@ -45,21 +49,27 @@ jobs:
           fi
 
       - name: Mettre en cache les navigateurs Playwright
-        if: ${{ (inputs.playwright_fallback || 'true') == 'true' }}
+        if: ${{ (inputs.playwright_fallback || 'true') == 'true' && inputs.sitemap_file == '' }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package.json') }}
 
       - name: Installer Chromium Playwright et dépendances système
-        if: ${{ (inputs.playwright_fallback || 'true') == 'true' }}
-        run: npx --no-install playwright install chromium --with-deps
+        if: ${{ (inputs.playwright_fallback || 'true') == 'true' && inputs.sitemap_file == '' }}
+        run: |
+          if [ "${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}" = "ubuntu-latest" ]; then
+            npx --no-install playwright install chromium --with-deps
+          else
+            npx --no-install playwright install chromium
+          fi
 
       - name: Exécuter la découverte Sitemap
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SOURCE_BASE_URL: ${{ inputs.base_url || secrets.SOURCE_BASE_URL }}
+          SITEMAP_FILE: ${{ inputs.sitemap_file }}
           SOURCE_COOKIE: ${{ secrets.SOURCE_COOKIE }}
           SOURCE_USER_AGENT: ${{ secrets.SOURCE_USER_AGENT }}
           SOURCE_PROXY_URL: ${{ secrets.SOURCE_PROXY_URL }}

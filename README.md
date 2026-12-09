@@ -36,8 +36,16 @@ Dans votre dépôt GitHub, allez dans **Settings → Secrets and variables → A
 | `SOURCE_BASE_URL` | Oui | URL racine du site source (ex. `https://exemple-source.com`). |
 | `SOURCE_COOKIE` | Recommandé | Cookie de session/bypass éventuel (`cf_clearance=...; ...`). |
 | `SOURCE_USER_AGENT` | Optionnel | User-Agent navigateur réaliste (doit correspondre à celui utilisé pour obtenir `SOURCE_COOKIE`). |
-| `SOURCE_PROXY_URL` | Optionnel | Proxy HTTP/SOCKS5 (`http://user:pass@host:port`) utilisé par Playwright si Cloudflare bloque l'IP des runners GitHub Actions (ex. code 1005). |
+| `SOURCE_PROXY_URL` | Optionnel | Proxy HTTP/HTTPS (`http://user:pass@host:port`) utilisé par **tous** les appels HTTP (`fetch`) et Playwright si Cloudflare bloque les IP datacenter GitHub Actions (ex. erreur 1005). |
 | `ALERT_WEBHOOK_URL` | Optionnel | URL de webhook Discord/HTTP pour recevoir une alerte si le coupe-circuit se déclenche. |
+
+### Contournement définitif du blocage Cloudflare `Error 1005` (IP Datacenter)
+
+Lorsque le site cible bloque directement les plages IP des serveurs cloud (Azure/GitHub Actions) avec `HTTP 403` / `error code: 1005`, aucun cookie ni navigateur sur `ubuntu-latest` ne peut passer. Trois options pérennes sont intégrées :
+
+1. **Proxy résidentiel / HTTP (`SOURCE_PROXY_URL`)** *(recommandé sur GitHub Cloud)* : renseignez un proxy `http://user:pass@host:port` dans les secrets GitHub. Tous les workers (`worker:sitemap`, `worker:extract` Niveau A/B et `worker:health`) routent alors leur trafic via ce proxy.
+2. **Runner GitHub auto-hébergé (`RUNNER_LABEL=self-hosted`)** *(100 % gratuit)* : installez le [GitHub Actions Runner](https://docs.github.com/actions/hosting-your-own-runners) sur un PC, Raspberry Pi ou VPS non bloqué, puis ajoutez la variable de dépôt **Settings → Secrets and variables → Actions → Variables → `RUNNER_LABEL` = `self-hosted`**.
+3. **Import local d'un sitemap XML (`--file=...` ou `sitemap_file`)** : téléchargez le XML du sitemap depuis votre navigateur, puis importez-le directement dans Supabase avec `npm run worker:sitemap -- --file=./sitemap.xml` (ou via l'input `sitemap_file` du workflow `Sitemap Sync`).
 
 ---
 

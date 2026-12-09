@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { DEFAULT_USER_AGENT } from '../extractor';
+import { proxiedFetch } from '../lib/proxy-fetch';
 import { validateExternalHttpUrl } from '../lib/ssrf';
 import { createSupabaseAdminClient } from '../lib/supabase';
 
@@ -37,7 +38,7 @@ async function checkPlayerUrl(
   };
 
   try {
-    const headRes = await fetch(url, {
+    const headRes = await proxiedFetch(url, {
       method: 'HEAD',
       headers,
       redirect: 'follow',
@@ -49,7 +50,7 @@ async function checkPlayerUrl(
     }
 
     // Beaucoup d'hébergeurs retournent HTTP 200 avec une page "Video deleted" -> GET léger
-    const getRes = await fetch(url, {
+    const getRes = await proxiedFetch(url, {
       method: 'GET',
       headers,
       redirect: 'follow',

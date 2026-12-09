@@ -1,7 +1,10 @@
 import 'dotenv/config';
+import fs from 'node:fs';
+import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { DEFAULT_USER_AGENT, PlaywrightPool, sanitizeCookieHeader } from '../extractor';
 import { detectCloudflareChallenge } from '../lib/metadata-parser';
+import { proxiedFetch } from '../lib/proxy-fetch';
 import {
   buildCandidateSitemapUrls,
   extractRobotsSitemaps,
@@ -72,7 +75,7 @@ async function fetchHttpText(
   }
 
   try {
-    const res = await fetch(url, {
+    const res = await proxiedFetch(url, {
       headers,
       redirect: 'follow',
       signal: AbortSignal.timeout(20000),
@@ -120,7 +123,7 @@ async function tryFetchXmlHttp(
 
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await proxiedFetch(url, {
       headers,
       redirect: 'follow',
       signal: AbortSignal.timeout(25000),
@@ -271,6 +274,38 @@ async function tryFetchXmlPlaywright(
 }
 
 async function runSitemapDiscovery(): Promise<void> {
+  const localFileArg = (getCliArg('file') || process.env.SITEMAP_FILE || '').trim();
+  const supabase = createSupabaseAdminClient();
+
+  if (localFileArg) {
+    const resolvedFile = path.resolve(process.cwd(), localFileArg);
+    if (!fs.existsSync(resolvedFile)) {
+      throw new Error(`Fichier sitemap introuvable : ${resolvedFile}`);
+    }
+    const rawBuf = fs.readFileSync(resolvedFile);
+    const xmlText = resolvedFile.toLowerCase().endsWith('.gz')
+      ? gunzipSync(rawBuf).toString('utf8')
+      : rawBuf.toString('utf8');
+
+    const parsed = await parseSitemapString(xmlText);
+    const items = parsed.items.filter((i) => !isEditorialOrIgnoredUrl(i.loc));
+    let totalInserted = 0;
+    let totalUpdated = 0;
+    let totalSkipped = 0;
+
+    for (let i = 0; i < items.length; i += 500) {
+      const stats = await upsertSitemapBatch(supabase, items.slice(i, i + 500));
+      totalInserted += stats.inserted;
+      totalUpdated += stats.updated;
+      totalSkipped += stats.skippedUnchanged;
+    }
+
+    console.log(
+      `[Sitemap] Import local (${localFileArg}) terminé. URLs=${items.length}, nouvelles=${totalInserted}, mises_a_jour=${totalUpdated}, inchangees=${totalSkipped}`,
+    );
+    return;
+  }
+
   const rawBaseUrl = (getCliArg('base-url') || process.env.SOURCE_BASE_URL || '').trim();
   if (!rawBaseUrl) {
     throw new Error('SOURCE_BASE_URL (ou --base-url=...) est requis.');
@@ -282,7 +317,6 @@ async function runSitemapDiscovery(): Promise<void> {
   const userAgent = process.env.SOURCE_USER_AGENT ?? DEFAULT_USER_AGENT;
   const pwRaw = (process.env.PLAYWRIGHT_FALLBACK ?? 'true').toLowerCase();
   const playwrightFallback = pwRaw !== 'false' && pwRaw !== '0' && pwRaw !== 'no';
-  const supabase = createSupabaseAdminClient();
 
   // 1. Découvrir les sitemaps déclarés dans /robots.txt si disponibles
   let robotsSitemaps: string[] = [];
