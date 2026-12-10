@@ -30,6 +30,7 @@ export function looksLikeXmlSitemap(sampleText: string, contentType = ''): boole
     trimmed.includes('<html') ||
     trimmed.includes('<!doctype html') ||
     trimmed.includes('just a moment...') ||
+    trimmed.includes('un instant...') ||
     trimmed.includes('attention required! | cloudflare')
   ) {
     return false;

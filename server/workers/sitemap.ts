@@ -215,62 +215,142 @@ async function tryFetchXmlHttp(
   };
 }
 
+async function waitForPlaywrightCloudflare(
+  page: import('playwright').Page,
+  getStatus: () => number | null,
+  maxWaitMs = 12_000,
+): Promise<{ html: string; status: number | null }> {
+  let html = await page.content().catch(() => '');
+  let status = getStatus();
+  if (!detectCloudflareChallenge(html, status)) {
+    return { html, status };
+  }
+
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    await page.waitForTimeout(1000);
+    status = getStatus();
+    html = await page.content().catch(() => '');
+    if (looksLikeXmlSitemap(html) || !detectCloudflareChallenge(html, null)) {
+      break;
+    }
+  }
+  return { html, status: getStatus() };
+}
+
+async function mergeContextClearanceCookie(
+  context: import('playwright').BrowserContext,
+  url: string,
+  currentCookie: string,
+): Promise<string> {
+  try {
+    const cookies = await context.cookies(url);
+    const clearance = cookies.find((c) => c.name === 'cf_clearance' && c.value);
+    if (!clearance) return currentCookie;
+    const parts = currentCookie
+      .split(';')
+      .map((p) => p.trim())
+      .filter((p) => p && !p.toLowerCase().startsWith('cf_clearance='));
+    parts.push(`cf_clearance=${clearance.value}`);
+    return parts.join('; ');
+  } catch {
+    return currentCookie;
+  }
+}
+
 async function tryFetchXmlPlaywright(
   pool: PlaywrightPool,
   url: string,
   cookie: string,
   userAgent: string,
-): Promise<{ ok: boolean; xmlText: string; diagnostic: string }> {
+): Promise<{ ok: boolean; xmlText: string; diagnostic: string; updatedCookie?: string }> {
   validateExternalHttpUrl(url);
   try {
-    return await pool.withPage(url, cookie, userAgent, async (page) => {
-      const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 25000 });
-      let status = response?.status() ?? null;
-      let rawBuffer = response ? await response.body().catch(() => null) : null;
-
-      if (url.toLowerCase().endsWith('.gz') && rawBuffer) {
-        try {
-          const unzipped = gunzipSync(rawBuffer).toString('utf8');
-          if (looksLikeXmlSitemap(unzipped)) {
-            return { ok: true, xmlText: unzipped, diagnostic: `Playwright HTTP ${status ?? 200} (gzip)` };
+    return await pool.withPage(
+      url,
+      cookie,
+      userAgent,
+      async (page, context) => {
+        let latestStatus: number | null = null;
+        page.on('response', (res) => {
+          try {
+            if (res.request().isNavigationRequest() && res.frame() === page.mainFrame()) {
+              latestStatus = res.status();
+            }
+          } catch {
+            // ignore
           }
-        } catch {
-          // Fall through to text inspection
+        });
+
+        const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 25000 });
+        if (latestStatus === null && response) {
+          latestStatus = response.status();
         }
-      }
+        const rawBuffer = response ? await response.body().catch(() => null) : null;
 
-      let bodyText = rawBuffer ? rawBuffer.toString('utf8') : await page.content();
+        if (url.toLowerCase().endsWith('.gz') && rawBuffer) {
+          try {
+            const unzipped = gunzipSync(rawBuffer).toString('utf8');
+            if (looksLikeXmlSitemap(unzipped)) {
+              return {
+                ok: true,
+                xmlText: unzipped,
+                diagnostic: `Playwright HTTP ${latestStatus ?? 200} (gzip)`,
+              };
+            }
+          } catch {
+            // Fall through to text inspection
+          }
+        }
 
-      // Si challenge JS Cloudflare temporaire, attendre un éventuel auto-refresh
-      if (detectCloudflareChallenge(bodyText, status)) {
-        await page.waitForTimeout(5500);
-        bodyText = await page.content();
-      }
+        let bodyText = rawBuffer ? rawBuffer.toString('utf8') : await page.content();
 
-      if (looksLikeXmlSitemap(bodyText)) {
-        return { ok: true, xmlText: bodyText, diagnostic: `Playwright HTTP ${status ?? 200}` };
-      }
+        // Si challenge JS Cloudflare temporaire, attendre la redirection/auto-refresh en suivant le nouveau statut
+        if (detectCloudflareChallenge(bodyText, latestStatus)) {
+          const resolved = await waitForPlaywrightCloudflare(page, () => latestStatus);
+          bodyText = resolved.html;
+          latestStatus = resolved.status;
+        }
 
-      // Certains navigateurs enveloppent le XML dans un arbre HTML (#webkit-xml-viewer-source-xml)
-      const extractedXml = await page
-        .evaluate(() => {
-          const viewer = document.querySelector('#webkit-xml-viewer-source-xml');
-          if (viewer) return viewer.innerHTML;
-          return document.body?.innerText ?? '';
-        })
-        .catch(() => '');
+        const updatedCookie = await mergeContextClearanceCookie(context, url, cookie);
 
-      if (looksLikeXmlSitemap(extractedXml)) {
-        return { ok: true, xmlText: extractedXml, diagnostic: `Playwright XML Viewer (${status ?? 200})` };
-      }
+        if (looksLikeXmlSitemap(bodyText)) {
+          return {
+            ok: true,
+            xmlText: bodyText,
+            diagnostic: `Playwright HTTP ${latestStatus ?? 200}`,
+            updatedCookie,
+          };
+        }
 
-      const snippet = bodyText.replace(/\s+/g, ' ').trim().slice(0, 140);
-      return {
-        ok: false,
-        xmlText: '',
-        diagnostic: `Playwright HTTP ${status ?? 'N/A'}${snippet ? ` : ${snippet}` : ''}`,
-      };
-    });
+        // Certains navigateurs enveloppent le XML dans un arbre HTML (#webkit-xml-viewer-source-xml)
+        const extractedXml = await page
+          .evaluate(() => {
+            const viewer = document.querySelector('#webkit-xml-viewer-source-xml');
+            if (viewer) return viewer.innerHTML;
+            return document.body?.innerText ?? '';
+          })
+          .catch(() => '');
+
+        if (looksLikeXmlSitemap(extractedXml)) {
+          return {
+            ok: true,
+            xmlText: extractedXml,
+            diagnostic: `Playwright XML Viewer (${latestStatus ?? 200})`,
+            updatedCookie,
+          };
+        }
+
+        const snippet = bodyText.replace(/\s+/g, ' ').trim().slice(0, 140);
+        return {
+          ok: false,
+          xmlText: '',
+          diagnostic: `Playwright HTTP ${latestStatus ?? 'N/A'}${snippet ? ` : ${snippet}` : ''}`,
+          updatedCookie,
+        };
+      },
+      { allowAssets: true },
+    );
   } catch (err) {
     return {
       ok: false,
@@ -299,27 +379,59 @@ async function tryFetchHtmlPlaywright(
   url: string,
   cookie: string,
   userAgent: string,
-): Promise<{ ok: boolean; body: string; diagnostic: string }> {
+): Promise<{ ok: boolean; body: string; diagnostic: string; updatedCookie?: string }> {
   validateExternalHttpUrl(url);
   try {
-    return await pool.withPage(url, cookie, userAgent, async (page) => {
-      const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 25000 });
-      const status = response?.status() ?? null;
-      let html = await page.content();
-      if (detectCloudflareChallenge(html, status)) {
-        await page.waitForTimeout(5500);
-        html = await page.content();
-      }
-      if (status !== null && status >= 200 && status < 400 && !detectCloudflareChallenge(html, status)) {
-        return { ok: true, body: html, diagnostic: `Playwright HTTP ${status}` };
-      }
-      const snippet = html.replace(/\s+/g, ' ').trim().slice(0, 140);
-      return {
-        ok: false,
-        body: '',
-        diagnostic: `Playwright HTTP ${status ?? 'N/A'}${snippet ? ` : ${snippet}` : ''}`,
-      };
-    });
+    return await pool.withPage(
+      url,
+      cookie,
+      userAgent,
+      async (page, context) => {
+        let latestStatus: number | null = null;
+        page.on('response', (res) => {
+          try {
+            if (res.request().isNavigationRequest() && res.frame() === page.mainFrame()) {
+              latestStatus = res.status();
+            }
+          } catch {
+            // ignore
+          }
+        });
+
+        const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 25000 });
+        if (latestStatus === null && response) {
+          latestStatus = response.status();
+        }
+        let html = await page.content();
+        if (detectCloudflareChallenge(html, latestStatus)) {
+          const resolved = await waitForPlaywrightCloudflare(page, () => latestStatus);
+          html = resolved.html;
+          latestStatus = resolved.status;
+        }
+        const updatedCookie = await mergeContextClearanceCookie(context, url, cookie);
+        if (
+          latestStatus !== null &&
+          latestStatus >= 200 &&
+          latestStatus < 400 &&
+          !detectCloudflareChallenge(html, latestStatus)
+        ) {
+          return {
+            ok: true,
+            body: html,
+            diagnostic: `Playwright HTTP ${latestStatus}`,
+            updatedCookie,
+          };
+        }
+        const snippet = html.replace(/\s+/g, ' ').trim().slice(0, 140);
+        return {
+          ok: false,
+          body: '',
+          diagnostic: `Playwright HTTP ${latestStatus ?? 'N/A'}${snippet ? ` : ${snippet}` : ''}`,
+          updatedCookie,
+        };
+      },
+      { allowAssets: true },
+    );
   } catch (err) {
     return {
       ok: false,
@@ -450,15 +562,21 @@ async function runSitemapDiscovery(): Promise<void> {
     }
 
     // 3. Fallback Playwright Chromium si HTTP bloqué (403 Cloudflare, TLS fingerprint, challenge)
+    let activeCookie = cookie;
     if (!rootParsed && playwrightFallback) {
       console.log('[Sitemap] Bascule sur Playwright Chromium pour tenter la lecture du sitemap...');
       const pool = ensurePool();
       let pwConsecutiveTransportErrors = 0;
+      let pwConsecutiveCloudflareBlocks = 0;
       for (const candidate of candidateUrls) {
         console.log(`[Sitemap] Tentative Playwright : ${candidate}`);
-        const pwAttempt = await tryFetchXmlPlaywright(pool, candidate, cookie, userAgent);
+        const pwAttempt = await tryFetchXmlPlaywright(pool, candidate, activeCookie, userAgent);
+        if (pwAttempt.updatedCookie) {
+          activeCookie = pwAttempt.updatedCookie;
+        }
         if (pwAttempt.ok) {
           pwConsecutiveTransportErrors = 0;
+          pwConsecutiveCloudflareBlocks = 0;
           rootSitemapUrl = candidate;
           rootParsed = await parseSitemapString(pwAttempt.xmlText);
           preferPlaywright = true;
@@ -478,6 +596,20 @@ async function runSitemapDiscovery(): Promise<void> {
           }
         } else {
           pwConsecutiveTransportErrors = 0;
+          if (
+            pwAttempt.diagnostic.includes('Playwright HTTP 403') &&
+            detectCloudflareChallenge(pwAttempt.diagnostic, 403)
+          ) {
+            pwConsecutiveCloudflareBlocks += 1;
+            if (pwConsecutiveCloudflareBlocks >= 3) {
+              console.warn(
+                '[Sitemap] Blocage Cloudflare 403 persistant sous Playwright — arrêt anticipé de la boucle sitemap.',
+              );
+              break;
+            }
+          } else {
+            pwConsecutiveCloudflareBlocks = 0;
+          }
         }
       }
     }
@@ -499,7 +631,7 @@ async function runSitemapDiscovery(): Promise<void> {
             ];
 
         await runPool(wpEndpoints, Math.min(concurrency, wpEndpoints.length), async (ep) => {
-          const res = await fetchHttpText(`${origin}${ep}`, origin, cookie, userAgent);
+          const res = await fetchHttpText(`${origin}${ep}`, origin, activeCookie, userAgent);
           if (res.ok) {
             try {
               const items = extractWpRestUrls(JSON.parse(res.body));
@@ -517,7 +649,10 @@ async function runSitemapDiscovery(): Promise<void> {
 
       let effectiveHomeBody = homeAttempt.ok ? homeAttempt.body : '';
       if (!effectiveHomeBody && playwrightFallback && !playwrightTransportUnreachable) {
-        const pwHome = await tryFetchHtmlPlaywright(ensurePool(), `${origin}/`, cookie, userAgent);
+        const pwHome = await tryFetchHtmlPlaywright(ensurePool(), `${origin}/`, activeCookie, userAgent);
+        if (pwHome.updatedCookie) {
+          activeCookie = pwHome.updatedCookie;
+        }
         console.log(`[Sitemap] Accueil Playwright ${origin}/ -> ${pwHome.diagnostic}`);
         if (pwHome.ok) {
           effectiveHomeBody = pwHome.body;
@@ -558,7 +693,7 @@ async function runSitemapDiscovery(): Promise<void> {
               const htmlBody =
                 pageUrl === `${origin}/` && effectiveHomeBody
                   ? effectiveHomeBody
-                  : (await fetchHttpText(pageUrl, origin, cookie, userAgent)).body;
+                  : (await fetchHttpText(pageUrl, origin, activeCookie, userAgent)).body;
               if (!htmlBody) continue;
 
               const { mediaUrls, nextPageUrls } = extractMediaLinksFromHtml(
@@ -668,7 +803,7 @@ async function runSitemapDiscovery(): Promise<void> {
 
       let childParsedStreamed = false;
       if (!preferPlaywright) {
-        const childAttempt = await tryFetchXmlHttp(childUrl, origin, cookie, userAgent);
+        const childAttempt = await tryFetchXmlHttp(childUrl, origin, activeCookie, userAgent);
         if (childAttempt.ok) {
           const buffer: Array<{ loc: string; lastmod: string | null }> = [];
           if (childAttempt.parsedText) {
@@ -698,7 +833,7 @@ async function runSitemapDiscovery(): Promise<void> {
       }
 
       if (!childParsedStreamed && playwrightFallback) {
-        const pwChild = await tryFetchXmlPlaywright(ensurePool(), childUrl, cookie, userAgent);
+        const pwChild = await tryFetchXmlPlaywright(ensurePool(), childUrl, activeCookie, userAgent);
         if (pwChild.ok) {
           const parsed = await parseSitemapString(pwChild.xmlText);
           const buffer: Array<{ loc: string; lastmod: string | null }> = [];

@@ -140,6 +140,7 @@ export class PlaywrightPool {
     cookieHeader: string,
     userAgent: string,
     fn: (page: Page, context: BrowserContext) => Promise<T>,
+    options?: { allowAssets?: boolean },
   ): Promise<T> {
     let context: BrowserContext | null = null;
     try {
@@ -184,7 +185,18 @@ export class PlaywrightPool {
         const resourceType = req.resourceType();
         const reqUrl = req.url().toLowerCase();
 
-        if (['image', 'stylesheet', 'font', 'media'].includes(resourceType)) {
+        const isCloudflareAsset =
+          reqUrl.includes('challenges.cloudflare.com') ||
+          reqUrl.includes('/cdn-cgi/challenge-platform');
+
+        if (resourceType === 'media') {
+          return route.abort();
+        }
+        if (
+          !options?.allowAssets &&
+          !isCloudflareAsset &&
+          ['image', 'stylesheet', 'font'].includes(resourceType)
+        ) {
           return route.abort();
         }
         if (
@@ -215,6 +227,7 @@ export class PlaywrightPool {
     cookieHeader: string,
     userAgent: string,
     fn: (page: Page, context: BrowserContext) => Promise<T>,
+    options?: { allowAssets?: boolean },
   ): Promise<T> {
     if (this.activeCount >= this.maxConcurrency) {
       await new Promise<void>((resolve) => this.waitQueue.push(resolve));
@@ -235,6 +248,7 @@ export class PlaywrightPool {
             cookieHeader,
             userAgent,
             fn,
+            options,
           );
         } catch (err) {
           lastError = err;

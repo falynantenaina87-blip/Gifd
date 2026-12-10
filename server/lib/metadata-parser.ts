@@ -98,8 +98,12 @@ export function detectCloudflareChallenge(html: string, status?: number | null):
   const lower = html.toLowerCase();
   if (
     lower.includes('<title>just a moment...</title>') ||
+    lower.includes('<title>un instant...</title>') ||
+    lower.includes('<title>un instant…</title>') ||
     lower.includes('<title>attention required! | cloudflare</title>') ||
+    lower.includes('window._cf_chl_opt') ||
     (lower.includes('just a moment...') && !lower.includes('</h1>') && !lower.includes('</article>')) ||
+    (lower.includes('un instant...') && !lower.includes('</h1>') && !lower.includes('</article>')) ||
     (lower.includes('attention required!') && lower.includes('cloudflare') && !lower.includes('</h1>'))
   ) {
     return true;

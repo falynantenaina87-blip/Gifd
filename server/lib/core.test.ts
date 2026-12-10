@@ -114,6 +114,8 @@ test('ssrf guard blocks private/loopback and non-http schemes', () => {
 
 test('metadata parser detects Cloudflare challenges and series episodes', () => {
   assert.equal(detectCloudflareChallenge('<html><title>Just a moment...</title></html>', 403), true);
+  assert.equal(detectCloudflareChallenge('<html lang="fr-fr"><head><title>Un instant...</title></head></html>', 403), true);
+  assert.equal(looksLikeXmlSitemap('<html lang="fr-fr"><head><title>Un instant...</title></head></html>', 'text/html'), false);
 
   const serieHtml = `
     <html><head><title>Test Serie</title></head><body>
