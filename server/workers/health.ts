@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { DEFAULT_USER_AGENT } from '../extractor';
-import { proxiedFetch } from '../lib/proxy-fetch';
+import { formatFetchError, proxiedFetch } from '../lib/proxy-fetch';
 import { validateExternalHttpUrl } from '../lib/ssrf';
 import { createSupabaseAdminClient } from '../lib/supabase';
 
@@ -96,7 +96,7 @@ async function checkPlayerUrl(
     // Un timeout temporaire ne doit pas marquer immédiatement un lecteur comme mort, on logge seulement
     return {
       alive: true,
-      reason: `Incertain (${err instanceof Error ? err.message : String(err)})`,
+      reason: `Incertain (${formatFetchError(err)})`,
     };
   }
 }

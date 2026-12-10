@@ -4,7 +4,16 @@ import {
   detectCloudflareChallenge,
   parseHtmlPage,
 } from './lib/metadata-parser';
-import { proxiedFetch } from './lib/proxy-fetch';
+import {
+  formatFetchError,
+  isProxyTransportError,
+  parseProxyConfig,
+  parseProxyList,
+  proxiedFetch,
+  proxyUrlToPlaywrightConfig,
+  redactProxyUrl,
+} from './lib/proxy-fetch';
+export { parseProxyConfig };
 import { validateExternalHttpUrl } from './lib/ssrf';
 import { extractEmbedUrlsFromScriptOrHtml } from './lib/unpacker';
 import {
@@ -44,26 +53,23 @@ interface ResolvedPlayItem {
   index: string | null;
 }
 
-export function parseProxyConfig(
-  rawProxy = process.env.SOURCE_PROXY_URL ?? process.env.HTTPS_PROXY ?? '',
-): { server: string; username?: string; password?: string } | undefined {
-  const trimmed = rawProxy.trim();
-  if (!trimmed) return undefined;
-  try {
-    const parsed = new URL(trimmed);
-    const config: { server: string; username?: string; password?: string } = {
-      server: `${parsed.protocol}//${parsed.hostname}${parsed.port ? `:${parsed.port}` : ''}`,
-    };
-    if (parsed.username) config.username = decodeURIComponent(parsed.username);
-    if (parsed.password) config.password = decodeURIComponent(parsed.password);
-    return config;
-  } catch {
-    return { server: trimmed };
-  }
+function isChromiumProxyFailure(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes('err_tunnel_connection_failed') ||
+    msg.includes('err_proxy_connection_failed') ||
+    msg.includes('err_socks_connection_failed') ||
+    msg.includes('err_proxy_auth_unsupported') ||
+    msg.includes('err_no_supported_proxies') ||
+    msg.includes('err_proxy_certificate_invalid') ||
+    isProxyTransportError(err)
+  );
 }
 
 export class PlaywrightPool {
-  private browser: Browser | null = null;
+  private browsers = new Map<string, Browser>();
+  private failedProxyKeys = new Set<string>();
+  private loggedWarnings = new Set<string>();
   private maxConcurrency: number;
   private activeCount = 0;
   private waitQueue: Array<() => void> = [];
@@ -72,11 +78,47 @@ export class PlaywrightPool {
     this.maxConcurrency = Math.min(Math.max(maxConcurrency, 1), 6);
   }
 
-  private async getBrowser(): Promise<Browser> {
-    if (!this.browser) {
+  private getCandidateModes(): Array<{ key: string; rawProxy: string | null }> {
+    const proxies = parseProxyList();
+    const modes: Array<{ key: string; rawProxy: string | null }> = [];
+    const strict = /^(true|1|yes|oui)$/i.test((process.env.SOURCE_PROXY_STRICT ?? '').trim());
+
+    for (const p of proxies) {
+      if (this.failedProxyKeys.has(p)) continue;
+      const cfg = proxyUrlToPlaywrightConfig(p);
+      // Chromium ne supporte pas l'authentification username/password sur SOCKS5
+      if (cfg && /^socks/i.test(cfg.server) && (cfg.username || cfg.password)) {
+        const redacted = redactProxyUrl(p);
+        if (!this.loggedWarnings.has(`socks-auth:${redacted}`)) {
+          this.loggedWarnings.add(`socks-auth:${redacted}`);
+          console.warn(
+            `[Playwright] Proxy SOCKS authentifié (${redacted}) non supporté par Chromium — ignoré pour Playwright.`,
+          );
+        }
+        this.failedProxyKeys.add(p);
+        continue;
+      }
+      modes.push({ key: p, rawProxy: p });
+    }
+
+    if (!strict) {
+      modes.push({ key: '__direct__', rawProxy: null });
+    } else if (modes.length === 0) {
+      // En mode strict, si tous les proxies ont été marqués, retenter le premier configuré
+      if (proxies[0]) {
+        modes.push({ key: proxies[0], rawProxy: proxies[0] });
+      }
+    }
+
+    return modes;
+  }
+
+  private async getBrowser(modeKey: string, rawProxy: string | null): Promise<Browser> {
+    let browser = this.browsers.get(modeKey);
+    if (!browser || !browser.isConnected()) {
       const { chromium } = await import('playwright');
-      const proxy = parseProxyConfig();
-      this.browser = await chromium.launch({
+      const proxy = rawProxy ? proxyUrlToPlaywrightConfig(rawProxy) : undefined;
+      browser = await chromium.launch({
         headless: true,
         proxy,
         args: [
@@ -86,24 +128,22 @@ export class PlaywrightPool {
           '--disable-blink-features=AutomationControlled',
         ],
       });
+      this.browsers.set(modeKey, browser);
     }
-    return this.browser;
+    return browser;
   }
 
-  async withPage<T>(
+  private async runInBrowser<T>(
+    modeKey: string,
+    rawProxy: string | null,
     targetUrl: string,
     cookieHeader: string,
     userAgent: string,
     fn: (page: Page, context: BrowserContext) => Promise<T>,
   ): Promise<T> {
-    if (this.activeCount >= this.maxConcurrency) {
-      await new Promise<void>((resolve) => this.waitQueue.push(resolve));
-    }
-    this.activeCount += 1;
-
     let context: BrowserContext | null = null;
     try {
-      const browser = await this.getBrowser();
+      const browser = await this.getBrowser(modeKey, rawProxy);
       context = await browser.newContext({
         userAgent,
         locale: 'fr-FR',
@@ -167,6 +207,60 @@ export class PlaywrightPool {
       if (context) {
         await context.close().catch(() => {});
       }
+    }
+  }
+
+  async withPage<T>(
+    targetUrl: string,
+    cookieHeader: string,
+    userAgent: string,
+    fn: (page: Page, context: BrowserContext) => Promise<T>,
+  ): Promise<T> {
+    if (this.activeCount >= this.maxConcurrency) {
+      await new Promise<void>((resolve) => this.waitQueue.push(resolve));
+    }
+    this.activeCount += 1;
+
+    try {
+      const modes = this.getCandidateModes();
+      let lastError: unknown;
+
+      for (let i = 0; i < modes.length; i += 1) {
+        const mode = modes[i]!;
+        try {
+          return await this.runInBrowser(
+            mode.key,
+            mode.rawProxy,
+            targetUrl,
+            cookieHeader,
+            userAgent,
+            fn,
+          );
+        } catch (err) {
+          lastError = err;
+          const hasFallback = i < modes.length - 1;
+          if (mode.rawProxy && hasFallback && isChromiumProxyFailure(err)) {
+            this.failedProxyKeys.add(mode.key);
+            const redacted = redactProxyUrl(mode.rawProxy);
+            if (!this.loggedWarnings.has(`pw-fail:${redacted}`)) {
+              this.loggedWarnings.add(`pw-fail:${redacted}`);
+              console.warn(
+                `[Playwright] Tunnel/proxy échoué via ${redacted} (${err instanceof Error ? err.message : String(err)}) — bascule sans proxy.`,
+              );
+            }
+            const failedBrowser = this.browsers.get(mode.key);
+            if (failedBrowser) {
+              this.browsers.delete(mode.key);
+              await failedBrowser.close().catch(() => {});
+            }
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      throw lastError ?? new Error('Aucun navigateur Playwright disponible.');
+    } finally {
       this.activeCount -= 1;
       const next = this.waitQueue.shift();
       if (next) next();
@@ -174,10 +268,9 @@ export class PlaywrightPool {
   }
 
   async close(): Promise<void> {
-    if (this.browser) {
-      await this.browser.close().catch(() => {});
-      this.browser = null;
-    }
+    const closing = Array.from(this.browsers.values()).map((b) => b.close().catch(() => {}));
+    this.browsers.clear();
+    await Promise.all(closing);
   }
 }
 
@@ -747,7 +840,7 @@ export async function extractMediaPage(
       discoveredMovies: [],
       hints: { tmdb_id: null, pid: null, tid: null, type: null, nonce: null, playerButtonsCount: 0 },
       apiCalls,
-      warnings: [`Erreur réseau HTTP : ${err instanceof Error ? err.message : String(err)}`],
+      warnings: [`Erreur réseau HTTP : ${formatFetchError(err)}`],
       durationMs: Date.now() - startedAt,
     };
   }

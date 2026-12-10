@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import test from 'node:test';
 import {
   extractMediaPage,
@@ -13,6 +14,14 @@ import {
   formatZeroLecteurDiagnostics,
 } from './extract-batch-helpers';
 import { detectCloudflareChallenge, parseHtmlPage } from './metadata-parser';
+import {
+  formatFetchError,
+  normalizeProxyUrl,
+  parseProxyList,
+  proxiedFetch,
+  redactProxyUrl,
+  resetProxyHealthState,
+} from './proxy-fetch';
 import { createSampleFetch } from './sample-fixtures';
 import {
   buildCandidateSitemapUrls,
@@ -712,6 +721,72 @@ test('extractMediaPage and url-filters support DataLife Engine (DLE FSV1) sites'
   );
   assert.ok(!result.lecteurs.some((l) => l.url_iframe.includes('youtube.com') || l.url_iframe.includes('image.tmdb.org')));
 });
+
+test('proxy-fetch normalizes host:port:user:pass, redacts credentials, and unwraps fetch error causes', () => {
+  assert.equal(
+    normalizeProxyUrl('"198.51.100.10:8080:myuser:p@ss#1"'),
+    'http://myuser:p%40ss%231@198.51.100.10:8080',
+  );
+  assert.equal(normalizeProxyUrl('203.0.113.5:3128'), 'http://203.0.113.5:3128');
+  assert.deepEqual(
+    parseProxyList('http://u1:p1@p1.test:8080, socks5://u2:p2@p2.test:1080\n203.0.113.9:9000'),
+    [
+      'http://u1:p1@p1.test:8080',
+      'socks5://u2:p2@p2.test:1080',
+      'http://203.0.113.9:9000',
+    ],
+  );
+  assert.equal(redactProxyUrl('http://user:secret@proxy.example.com:8080'), 'http://***@proxy.example.com:8080');
+
+  const innerErr = Object.assign(new Error('Proxy response (403) !== 200 when HTTP Tunneling'), {
+    code: 'UND_ERR_CONNECT_TIMEOUT',
+  });
+  const topErr = new TypeError('fetch failed', { cause: innerErr });
+  const formatted = formatFetchError(topErr);
+  assert.ok(formatted.includes('Proxy response (403)'));
+  assert.ok(formatted.includes('UND_ERR_CONNECT_TIMEOUT'));
+});
+
+test('proxiedFetch falls back to direct request when configured proxy tunnel fails', async () => {
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/xml' });
+    res.end('<urlset><url><loc>https://site.test/film/ok/</loc></url></urlset>');
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const targetUrl = `http://127.0.0.1:${address.port}/sitemap.xml`;
+
+  // Port fermé sur localhost pour simuler un proxy mort / ERR_TUNNEL_CONNECTION_FAILED
+  const deadProxyServer = http.createServer();
+  await new Promise<void>((resolve) => deadProxyServer.listen(0, '127.0.0.1', resolve));
+  const deadAddr = deadProxyServer.address();
+  assert.ok(deadAddr && typeof deadAddr === 'object');
+  const deadPort = deadAddr.port;
+  await new Promise<void>((resolve) => deadProxyServer.close(() => resolve()));
+
+  const prevProxy = process.env.SOURCE_PROXY_URL;
+  const prevStrict = process.env.SOURCE_PROXY_STRICT;
+  resetProxyHealthState();
+  process.env.SOURCE_PROXY_URL = `http://127.0.0.1:${deadPort}`;
+  delete process.env.SOURCE_PROXY_STRICT;
+
+  try {
+    const res = await proxiedFetch(targetUrl, { signal: AbortSignal.timeout(5000) });
+    assert.equal(res.status, 200);
+    const body = await res.text();
+    assert.ok(body.includes('<urlset>'));
+  } finally {
+    resetProxyHealthState();
+    if (prevProxy === undefined) delete process.env.SOURCE_PROXY_URL;
+    else process.env.SOURCE_PROXY_URL = prevProxy;
+    if (prevStrict === undefined) delete process.env.SOURCE_PROXY_STRICT;
+    else process.env.SOURCE_PROXY_STRICT = prevStrict;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 
 
 

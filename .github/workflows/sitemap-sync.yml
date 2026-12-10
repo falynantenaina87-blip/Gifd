@@ -27,6 +27,14 @@ on:
         options:
           - "true"
           - "false"
+      use_proxy:
+        description: "Utiliser SOURCE_PROXY_URL si défini (false pour forcer le mode direct)"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
   schedule:
     - cron: "0 3 * * *"
 
@@ -76,7 +84,8 @@ jobs:
           SITEMAP_FILE: ${{ inputs.sitemap_file }}
           SOURCE_COOKIE: ${{ secrets.SOURCE_COOKIE }}
           SOURCE_USER_AGENT: ${{ secrets.SOURCE_USER_AGENT }}
-          SOURCE_PROXY_URL: ${{ secrets.SOURCE_PROXY_URL }}
+          SOURCE_PROXY_URL: ${{ (inputs.use_proxy || 'true') == 'true' && secrets.SOURCE_PROXY_URL || '' }}
+          SOURCE_PROXY_STRICT: ${{ vars.SOURCE_PROXY_STRICT || '' }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           PLAYWRIGHT_FALLBACK: ${{ inputs.playwright_fallback || 'true' }}
           MOVIES_ONLY: ${{ inputs.movies_only || 'true' }}

@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { DEFAULT_USER_AGENT, PlaywrightPool, sanitizeCookieHeader } from '../extractor';
 import { runPool } from '../lib/concurrency';
 import { detectCloudflareChallenge } from '../lib/metadata-parser';
-import { proxiedFetch } from '../lib/proxy-fetch';
+import { formatFetchError, parseProxyList, proxiedFetch, redactProxyUrl } from '../lib/proxy-fetch';
 import {
   buildCandidateSitemapUrls,
   extractMediaLinksFromHtml,
@@ -104,7 +104,7 @@ async function fetchHttpText(
       ok: false,
       status: null,
       body: '',
-      diagnostic: `Erreur réseau : ${err instanceof Error ? err.message : String(err)}`,
+      diagnostic: `Erreur réseau : ${formatFetchError(err)}`,
     };
   }
 }
@@ -142,7 +142,7 @@ async function tryFetchXmlHttp(
       serverHeader: '',
       contentType: '',
       blockedByCloudflare: false,
-      diagnostic: `Erreur réseau : ${err instanceof Error ? err.message : String(err)}`,
+      diagnostic: `Erreur réseau : ${formatFetchError(err)}`,
       stream: null,
     };
   }
@@ -275,7 +275,56 @@ async function tryFetchXmlPlaywright(
     return {
       ok: false,
       xmlText: '',
-      diagnostic: `Playwright erreur : ${err instanceof Error ? err.message : String(err)}`,
+      diagnostic: `Playwright erreur : ${formatFetchError(err)}`,
+    };
+  }
+}
+
+function isPlaywrightTransportError(diagnostic: string): boolean {
+  const lower = diagnostic.toLowerCase();
+  return (
+    lower.includes('err_tunnel_connection_failed') ||
+    lower.includes('err_proxy_connection_failed') ||
+    lower.includes('err_socks_connection_failed') ||
+    lower.includes('err_name_not_resolved') ||
+    lower.includes('err_connection_refused') ||
+    lower.includes('err_connection_timed_out') ||
+    lower.includes('err_address_unreachable') ||
+    lower.includes('err_internet_disconnected')
+  );
+}
+
+async function tryFetchHtmlPlaywright(
+  pool: PlaywrightPool,
+  url: string,
+  cookie: string,
+  userAgent: string,
+): Promise<{ ok: boolean; body: string; diagnostic: string }> {
+  validateExternalHttpUrl(url);
+  try {
+    return await pool.withPage(url, cookie, userAgent, async (page) => {
+      const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 25000 });
+      const status = response?.status() ?? null;
+      let html = await page.content();
+      if (detectCloudflareChallenge(html, status)) {
+        await page.waitForTimeout(5500);
+        html = await page.content();
+      }
+      if (status !== null && status >= 200 && status < 400 && !detectCloudflareChallenge(html, status)) {
+        return { ok: true, body: html, diagnostic: `Playwright HTTP ${status}` };
+      }
+      const snippet = html.replace(/\s+/g, ' ').trim().slice(0, 140);
+      return {
+        ok: false,
+        body: '',
+        diagnostic: `Playwright HTTP ${status ?? 'N/A'}${snippet ? ` : ${snippet}` : ''}`,
+      };
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      body: '',
+      diagnostic: `Playwright erreur : ${formatFetchError(err)}`,
     };
   }
 }
@@ -319,7 +368,9 @@ async function runSitemapDiscovery(): Promise<void> {
     return;
   }
 
-  const rawBaseUrl = (getCliArg('base-url') || process.env.SOURCE_BASE_URL || '').trim();
+  const rawBaseUrl = (getCliArg('base-url') || process.env.SOURCE_BASE_URL || '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '');
   if (!rawBaseUrl) {
     throw new Error('SOURCE_BASE_URL (ou --base-url=...) est requis.');
   }
@@ -329,6 +380,12 @@ async function runSitemapDiscovery(): Promise<void> {
   const cookie = process.env.SOURCE_COOKIE ?? '';
   const userAgent = process.env.SOURCE_USER_AGENT ?? DEFAULT_USER_AGENT;
   const playwrightFallback = parseBooleanFlag(process.env.PLAYWRIGHT_FALLBACK, true);
+  const configuredProxies = parseProxyList();
+  console.log(
+    configuredProxies.length > 0
+      ? `[Sitemap] Proxy(s) configuré(s) (${configuredProxies.length}) : ${configuredProxies.map(redactProxyUrl).join(', ')}`
+      : '[Sitemap] Mode réseau direct (aucun SOURCE_PROXY_URL configuré).',
+  );
 
   // 1. Vérifier l'accès à la page d'accueil et découvrir les sitemaps via /robots.txt
   const homeAttempt = await fetchHttpText(`${origin}/`, origin, cookie, userAgent);
@@ -352,6 +409,10 @@ async function runSitemapDiscovery(): Promise<void> {
   let rootSitemapUrl = '';
   let preferPlaywright = false;
   let pwPool: PlaywrightPool | null = null;
+  let httpConsecutiveNetworkErrors =
+    (homeAttempt.status === null ? 1 : 0) + (robotsAttempt.status === null ? 1 : 0);
+  let httpTransportUnreachable = false;
+  let playwrightTransportUnreachable = false;
 
   const ensurePool = () => {
     if (!pwPool) pwPool = new PlaywrightPool(Math.min(concurrency, 6));
@@ -364,6 +425,7 @@ async function runSitemapDiscovery(): Promise<void> {
       console.log(`[Sitemap] Tentative HTTP : ${candidate}`);
       const attempt = await tryFetchXmlHttp(candidate, origin, cookie, userAgent);
       if (attempt.ok) {
+        httpConsecutiveNetworkErrors = 0;
         rootSitemapUrl = candidate;
         rootParsed = attempt.parsedText
           ? await parseSitemapString(attempt.parsedText)
@@ -372,16 +434,31 @@ async function runSitemapDiscovery(): Promise<void> {
       }
       console.warn(`[Sitemap] Échec HTTP sur ${candidate} -> ${attempt.diagnostic}`);
       attemptDiagnostics.push(`${candidate} => ${attempt.diagnostic}`);
+
+      if (attempt.status === null) {
+        httpConsecutiveNetworkErrors += 1;
+        if (httpConsecutiveNetworkErrors >= 4) {
+          httpTransportUnreachable = true;
+          console.warn(
+            '[Sitemap] Plusieurs erreurs réseau pures consécutives en HTTP — arrêt anticipé de la boucle HTTP.',
+          );
+          break;
+        }
+      } else {
+        httpConsecutiveNetworkErrors = 0;
+      }
     }
 
     // 3. Fallback Playwright Chromium si HTTP bloqué (403 Cloudflare, TLS fingerprint, challenge)
     if (!rootParsed && playwrightFallback) {
       console.log('[Sitemap] Bascule sur Playwright Chromium pour tenter la lecture du sitemap...');
       const pool = ensurePool();
+      let pwConsecutiveTransportErrors = 0;
       for (const candidate of candidateUrls) {
         console.log(`[Sitemap] Tentative Playwright : ${candidate}`);
         const pwAttempt = await tryFetchXmlPlaywright(pool, candidate, cookie, userAgent);
         if (pwAttempt.ok) {
+          pwConsecutiveTransportErrors = 0;
           rootSitemapUrl = candidate;
           rootParsed = await parseSitemapString(pwAttempt.xmlText);
           preferPlaywright = true;
@@ -389,41 +466,65 @@ async function runSitemapDiscovery(): Promise<void> {
         }
         console.warn(`[Sitemap] Échec Playwright sur ${candidate} -> ${pwAttempt.diagnostic}`);
         attemptDiagnostics.push(`[PW] ${candidate} => ${pwAttempt.diagnostic}`);
+
+        if (isPlaywrightTransportError(pwAttempt.diagnostic)) {
+          pwConsecutiveTransportErrors += 1;
+          if (pwConsecutiveTransportErrors >= 2) {
+            playwrightTransportUnreachable = true;
+            console.warn(
+              '[Sitemap] Erreur transport/tunnel persistante sous Playwright — arrêt anticipé des tentatives Playwright.',
+            );
+            break;
+          }
+        } else {
+          pwConsecutiveTransportErrors = 0;
+        }
       }
     }
 
     // 4. Fallback Découverte HTML / WP REST si les sitemaps XML sont bloqués (ex. 403 nginx) mais le site répond
     if (!rootParsed) {
       const discovered = new Map<string, string | null>();
-      const wpEndpoints = moviesOnly
-        ? [
-            '/wp-json/wp/v2/posts?per_page=100&page=1',
-            '/wp-json/wp/v2/movies?per_page=100&page=1',
-          ]
-        : [
-            '/wp-json/wp/v2/posts?per_page=100&page=1',
-            '/wp-json/wp/v2/movies?per_page=100&page=1',
-            '/wp-json/wp/v2/series?per_page=100&page=1',
-            '/wp-json/wp/v2/animes?per_page=100&page=1',
-          ];
+      if (!httpTransportUnreachable) {
+        const wpEndpoints = moviesOnly
+          ? [
+              '/wp-json/wp/v2/posts?per_page=100&page=1',
+              '/wp-json/wp/v2/movies?per_page=100&page=1',
+            ]
+          : [
+              '/wp-json/wp/v2/posts?per_page=100&page=1',
+              '/wp-json/wp/v2/movies?per_page=100&page=1',
+              '/wp-json/wp/v2/series?per_page=100&page=1',
+              '/wp-json/wp/v2/animes?per_page=100&page=1',
+            ];
 
-      await runPool(wpEndpoints, Math.min(concurrency, wpEndpoints.length), async (ep) => {
-        const res = await fetchHttpText(`${origin}${ep}`, origin, cookie, userAgent);
-        if (res.ok) {
-          try {
-            const items = extractWpRestUrls(JSON.parse(res.body));
-            for (const it of items) {
-              if (!isEditorialOrIgnoredUrl(it.loc, moviesOnly)) {
-                discovered.set(it.loc, it.lastmod);
+        await runPool(wpEndpoints, Math.min(concurrency, wpEndpoints.length), async (ep) => {
+          const res = await fetchHttpText(`${origin}${ep}`, origin, cookie, userAgent);
+          if (res.ok) {
+            try {
+              const items = extractWpRestUrls(JSON.parse(res.body));
+              for (const it of items) {
+                if (!isEditorialOrIgnoredUrl(it.loc, moviesOnly)) {
+                  discovered.set(it.loc, it.lastmod);
+                }
               }
+            } catch {
+              // ignore non-json
             }
-          } catch {
-            // ignore non-json
           }
-        }
-      });
+        });
+      }
 
-      if (homeAttempt.ok) {
+      let effectiveHomeBody = homeAttempt.ok ? homeAttempt.body : '';
+      if (!effectiveHomeBody && playwrightFallback && !playwrightTransportUnreachable) {
+        const pwHome = await tryFetchHtmlPlaywright(ensurePool(), `${origin}/`, cookie, userAgent);
+        console.log(`[Sitemap] Accueil Playwright ${origin}/ -> ${pwHome.diagnostic}`);
+        if (pwHome.ok) {
+          effectiveHomeBody = pwHome.body;
+        }
+      }
+
+      if (effectiveHomeBody) {
         const maxPages = Math.min(
           Math.max(Number.parseInt(process.env.DISCOVERY_MAX_PAGES ?? '25', 10) || 25, 1),
           100,
@@ -454,14 +555,14 @@ async function runSitemapDiscovery(): Promise<void> {
             activeHtmlWorkers += 1;
 
             try {
-              const htmlRes =
-                pageUrl === `${origin}/` && homeAttempt.ok
-                  ? homeAttempt
-                  : await fetchHttpText(pageUrl, origin, cookie, userAgent);
-              if (!htmlRes.ok) continue;
+              const htmlBody =
+                pageUrl === `${origin}/` && effectiveHomeBody
+                  ? effectiveHomeBody
+                  : (await fetchHttpText(pageUrl, origin, cookie, userAgent)).body;
+              if (!htmlBody) continue;
 
               const { mediaUrls, nextPageUrls } = extractMediaLinksFromHtml(
-                htmlRes.body,
+                htmlBody,
                 pageUrl,
                 origin,
                 { moviesOnly },
@@ -505,13 +606,19 @@ async function runSitemapDiscovery(): Promise<void> {
       }
 
       const summary = attemptDiagnostics.slice(0, 6).join(' | ');
+      const proxyHint =
+        configuredProxies.length > 0
+          ? `Proxy configuré (${configuredProxies.map(redactProxyUrl).join(', ')}) : vérifiez qu'il accepte le tunneling HTTPS CONNECT et qu'il n'est pas expiré ou bloqué.`
+          : 'Aucun proxy configuré (SOURCE_PROXY_URL vide) : le runner GitHub est peut-être bloqué par Cloudflare/réseau.';
       const message =
         `Aucun sitemap valide ni contenu accessible sur ${origin} (Accueil: ${homeAttempt.diagnostic}). ` +
-        `Si l'accueil retourne aussi HTTP 403 (nginx/Cloudflare), l'IP du proxy Webshare gratuit ou des runners GitHub est bloquée par le site cible : essayez une autre IP/proxy résidentiel dans SOURCE_PROXY_URL ou un autre domaine miroir dans SOURCE_BASE_URL. ` +
+        `${proxyHint} ` +
+        `Alternatives : utilisez un proxy résidentiel valide dans SOURCE_PROXY_URL, un runner auto-hébergé (RUNNER_LABEL=self-hosted), ou l'import local via sitemap_file. ` +
         `Détails : ${summary}`;
       await sendAlertWebhook('Échec découverte Sitemap', {
         Source: origin,
         Accueil: homeAttempt.diagnostic,
+        Proxy: configuredProxies.length > 0 ? configuredProxies.map(redactProxyUrl).join(', ') : 'aucun',
         Diagnostics: summary,
       });
       throw new Error(message);
