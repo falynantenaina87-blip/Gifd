@@ -60,8 +60,7 @@ export function classifyExtractionOutcome(
       result.pageKind === 'serie_index' ||
       result.pageKind === 'ignored' ||
       result.film?.media_type === 'serie' ||
-      (result.film?.media_type === 'anime' &&
-        (result.film.saison > 0 || result.film.episode > 0 || /\/anime[s]?\//i.test(entryUrl))));
+      result.film?.media_type === 'anime');
 
   if (
     result.pageKind === 'serie_index' ||

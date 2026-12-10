@@ -452,30 +452,76 @@ async function runSitemapDiscovery(): Promise<void> {
   const supabase = createSupabaseAdminClient();
 
   if (localFileArg) {
-    const resolvedFile = path.resolve(process.cwd(), localFileArg);
-    if (!fs.existsSync(resolvedFile)) {
-      throw new Error(`Fichier sitemap introuvable : ${resolvedFile}`);
-    }
-    const rawBuf = fs.readFileSync(resolvedFile);
-    const xmlText = resolvedFile.toLowerCase().endsWith('.gz')
-      ? gunzipSync(rawBuf).toString('utf8')
-      : rawBuf.toString('utf8');
+    const rawInputs = localFileArg
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const filesToImport: string[] = [];
 
-    const parsed = await parseSitemapString(xmlText);
-    const items = parsed.items.filter((i) => !isEditorialOrIgnoredUrl(i.loc, moviesOnly));
+    for (const relPath of rawInputs) {
+      const resolved = path.resolve(process.cwd(), relPath);
+      if (!fs.existsSync(resolved)) {
+        throw new Error(`Fichier ou dossier sitemap introuvable : ${resolved}`);
+      }
+      const stat = fs.statSync(resolved);
+      if (stat.isDirectory()) {
+        const entries = fs
+          .readdirSync(resolved)
+          .filter((name) => /\.xml(?:\.gz)?$/i.test(name))
+          .sort()
+          .map((name) => path.join(resolved, name));
+        filesToImport.push(...entries);
+      } else {
+        filesToImport.push(resolved);
+      }
+    }
+
+    if (filesToImport.length === 0) {
+      throw new Error(`Aucun fichier .xml ou .xml.gz trouvé dans : ${localFileArg}`);
+    }
+
+    let totalUrls = 0;
     let totalInserted = 0;
     let totalUpdated = 0;
     let totalSkipped = 0;
 
-    for (let i = 0; i < items.length; i += 500) {
-      const stats = await upsertSitemapBatch(supabase, items.slice(i, i + 500));
-      totalInserted += stats.inserted;
-      totalUpdated += stats.updated;
-      totalSkipped += stats.skippedUnchanged;
+    for (const filePath of filesToImport) {
+      const rawBuf = fs.readFileSync(filePath);
+      const xmlText = filePath.toLowerCase().endsWith('.gz')
+        ? gunzipSync(rawBuf).toString('utf8')
+        : rawBuf.toString('utf8');
+
+      const parsed = await parseSitemapString(xmlText);
+      if (parsed.kind === 'index') {
+        const childExamples = parsed.items
+          .filter((i) => shouldProcessSitemapUrl(i.loc, moviesOnly))
+          .slice(0, 5)
+          .map((i) => i.loc)
+          .join(', ');
+        if (filesToImport.length === 1) {
+          throw new Error(
+            `Le fichier ${path.basename(filePath)} est un <sitemapindex> (liste d'autres sitemaps), pas une liste de films. ` +
+              `Téléchargez directement les sous-sitemaps (ex: ${childExamples || 'post-sitemap.xml, movies-sitemap.xml'}) et importez-les.`,
+          );
+        }
+        console.log(
+          `[Sitemap] Fichier index ignoré (${path.basename(filePath)}) car d'autres fichiers XML sont fournis.`,
+        );
+        continue;
+      }
+
+      const items = parsed.items.filter((i) => !isEditorialOrIgnoredUrl(i.loc, moviesOnly));
+      totalUrls += items.length;
+      for (let i = 0; i < items.length; i += 500) {
+        const stats = await upsertSitemapBatch(supabase, items.slice(i, i + 500));
+        totalInserted += stats.inserted;
+        totalUpdated += stats.updated;
+        totalSkipped += stats.skippedUnchanged;
+      }
     }
 
     console.log(
-      `[Sitemap] Import local (${localFileArg}) terminé. URLs=${items.length}, nouvelles=${totalInserted}, mises_a_jour=${totalUpdated}, inchangees=${totalSkipped}`,
+      `[Sitemap] Import local (${localFileArg}) terminé (${filesToImport.length} fichier(s)). URLs=${totalUrls}, nouvelles=${totalInserted}, mises_a_jour=${totalUpdated}, inchangees=${totalSkipped}`,
     );
     return;
   }
@@ -665,7 +711,16 @@ async function runSitemapDiscovery(): Promise<void> {
           100,
         );
         const seedArchives = moviesOnly
-          ? [`${origin}/`, `${origin}/films/`, `${origin}/sagas/`, `${origin}/collections/`]
+          ? [
+              `${origin}/films/`,
+              `${origin}/film/`,
+              `${origin}/films-streaming/`,
+              `${origin}/film-streaming/`,
+              `${origin}/films-en-streaming/`,
+              `${origin}/sagas/`,
+              `${origin}/collections/`,
+              `${origin}/`,
+            ]
           : [
               `${origin}/`,
               `${origin}/films/`,

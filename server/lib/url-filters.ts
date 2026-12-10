@@ -94,6 +94,11 @@ export function parseBooleanFlag(raw: string | undefined, defaultValue: boolean)
   return defaultValue;
 }
 
+const SERIES_OR_ANIME_SEGMENT_RE =
+  /^(?:serie|series|episode|episodes|anime|animes|dessin-anime|dessins-animes|mangas?|saison|saisons|s-tv|tv|dorama|kdrama)(?:[-_].+)?$/i;
+
+const MOVIE_CATEGORY_SEGMENT_RE = /^(?:film|films|movie|movies|saga|sagas|collection|collections)(?:[-_].+)?$/i;
+
 export function isSeriesOrAnimeUrl(rawUrl: string): boolean {
   let pathname = rawUrl.toLowerCase();
   try {
@@ -101,7 +106,18 @@ export function isSeriesOrAnimeUrl(rawUrl: string): boolean {
   } catch {
     // Fallback on raw lowercase string
   }
-  return SERIES_OR_ANIME_PATH_RE.test(pathname) || EPISODE_SLUG_RE.test(pathname);
+  if (SERIES_OR_ANIME_PATH_RE.test(pathname) || EPISODE_SLUG_RE.test(pathname)) {
+    return true;
+  }
+  const segments = pathname.split('/').filter(Boolean);
+  for (let i = 0; i < segments.length; i += 1) {
+    const seg = segments[i]!;
+    const prevIsMovieCat = i > 0 && MOVIE_CATEGORY_SEGMENT_RE.test(segments[i - 1]!);
+    if (!prevIsMovieCat && SERIES_OR_ANIME_SEGMENT_RE.test(seg)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function isSagaOrCollectionUrl(rawUrl: string): boolean {

@@ -71,6 +71,10 @@ export function buildCandidateSitemapUrls(
     '/sitemap_index.xml',
     '/sitemap.xml',
     '/wp-sitemap.xml',
+    '/uploads/sitemap.xml',
+    '/uploads/news1.xml',
+    '/news1.xml',
+    '/sitemap1.xml',
     '/sitemap_index.xml.gz',
     '/sitemap.xml.gz',
     '/movies-sitemap.xml',
@@ -91,6 +95,8 @@ export function buildCandidateSitemapUrls(
 
 const MEDIA_LINK_HINT_RE =
   /\/(?:film|films|movie|movies|saga|sagas|collection|collections|serie|series|tv|anime|animes|episode|episodes|regarder|voir|streaming)\//i;
+
+const DLE_MEDIA_HTML_RE = /\/\d{4,12}-[^/?#]+\.html$/i;
 
 export function extractMediaLinksFromHtml(
   html: string,
@@ -131,7 +137,7 @@ export function extractMediaLinksFromHtml(
     }
 
     if (
-      MEDIA_LINK_HINT_RE.test(lowerPath) &&
+      (MEDIA_LINK_HINT_RE.test(lowerPath) || DLE_MEDIA_HTML_RE.test(lowerPath)) &&
       !/^\/(?:films|movies|sagas|collections|series|animes|episodes)\/?$/i.test(lowerPath)
     ) {
       mediaUrls.add(cleanUrl);

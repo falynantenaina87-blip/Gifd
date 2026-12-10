@@ -238,6 +238,16 @@ test('extractMediaLinksFromHtml and extractWpRestUrls discover catalog items fro
   ]);
   assert.deepEqual(nextPageUrls, ['https://coflix.red/films/page/2/']);
 
+  const dleHtml = `
+    <a href="/15141758-omega.html">Omega</a>
+    <a href="/films/page/2/">Page 2</a>
+  `;
+  const dleLinks = extractMediaLinksFromHtml(dleHtml, 'https://flemmix.test/', 'https://flemmix.test', {
+    moviesOnly: true,
+  });
+  assert.deepEqual(dleLinks.mediaUrls, ['https://flemmix.test/15141758-omega.html']);
+  assert.deepEqual(dleLinks.nextPageUrls, ['https://flemmix.test/films/page/2/']);
+
   const wp = extractWpRestUrls([
     { link: 'https://coflix.red/film/alien-1979/', modified_gmt: '2026-12-01T10:00:00' },
   ]);
@@ -260,6 +270,12 @@ test('MOVIES_ONLY filters exclude series/animes/episodes while keeping feature f
   assert.equal(isSeriesOrAnimeUrl('https://coflix.red/serie/arcane/'), true);
   assert.equal(isSeriesOrAnimeUrl('https://coflix.red/episode/arcane-s01e01/'), true);
   assert.equal(isSeriesOrAnimeUrl('https://coflix.red/anime/frieren/'), true);
+  assert.equal(isSeriesOrAnimeUrl('https://flemmix.bio/serie-streaming/12345-arcane.html'), true);
+  assert.equal(isSeriesOrAnimeUrl('https://flemmix.bio/anime-vf/12345-frieren.html'), true);
+  assert.equal(isSeriesOrAnimeUrl('https://flemmix.bio/dessin-anime/12345-shrek.html'), true);
+  assert.equal(isSeriesOrAnimeUrl('https://flemmix.bio/12345-arcane-saison-1.html'), true);
+  assert.equal(isSeriesOrAnimeUrl('https://flemmix.bio/film-streaming/12345-omega.html'), false);
+  assert.equal(isSeriesOrAnimeUrl('https://coflix.red/film/tv-party-2022/'), false);
   assert.equal(isSeriesOrAnimeUrl('https://coflix.red/film/a-series-of-unfortunate-events/'), false);
   assert.equal(isSeriesOrAnimeUrl('https://coflix.red/saga/harry-potter/'), false);
   assert.equal(isSagaOrCollectionUrl('https://coflix.red/saga/harry-potter/'), true);
