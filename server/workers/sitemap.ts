@@ -694,6 +694,7 @@ async function runSitemapDiscovery(): Promise<void> {
       }
 
       let effectiveHomeBody = homeAttempt.ok ? homeAttempt.body : '';
+      let preferPlaywrightHtml = false;
       if (!effectiveHomeBody && playwrightFallback && !playwrightTransportUnreachable) {
         const pwHome = await tryFetchHtmlPlaywright(ensurePool(), `${origin}/`, activeCookie, userAgent);
         if (pwHome.updatedCookie) {
@@ -702,28 +703,34 @@ async function runSitemapDiscovery(): Promise<void> {
         console.log(`[Sitemap] Accueil Playwright ${origin}/ -> ${pwHome.diagnostic}`);
         if (pwHome.ok) {
           effectiveHomeBody = pwHome.body;
+          preferPlaywrightHtml = true;
         }
       }
 
       if (effectiveHomeBody) {
         const maxPages = Math.min(
-          Math.max(Number.parseInt(process.env.DISCOVERY_MAX_PAGES ?? '25', 10) || 25, 1),
-          100,
+          Math.max(Number.parseInt(process.env.DISCOVERY_MAX_PAGES ?? '60', 10) || 60, 1),
+          200,
         );
         const seedArchives = moviesOnly
           ? [
+              `${origin}/film-en-streaming/`,
               `${origin}/films/`,
               `${origin}/film/`,
               `${origin}/films-streaming/`,
               `${origin}/film-streaming/`,
               `${origin}/films-en-streaming/`,
+              `${origin}/film-ancien/`,
+              `${origin}/films-prochainement/`,
               `${origin}/sagas/`,
               `${origin}/collections/`,
             ]
           : [
               `${origin}/`,
+              `${origin}/film-en-streaming/`,
               `${origin}/films/`,
               `${origin}/sagas/`,
+              `${origin}/serie-en-streaming/`,
               `${origin}/series/`,
               `${origin}/animes/`,
             ];
@@ -745,10 +752,40 @@ async function runSitemapDiscovery(): Promise<void> {
               activeHtmlWorkers += 1;
 
               try {
-                const htmlBody =
-                  pageUrl === `${origin}/` && effectiveHomeBody
-                    ? effectiveHomeBody
-                    : (await fetchHttpText(pageUrl, origin, activeCookie, userAgent)).body;
+                let htmlBody = '';
+                if (pageUrl === `${origin}/` && effectiveHomeBody) {
+                  htmlBody = effectiveHomeBody;
+                } else if (!preferPlaywrightHtml) {
+                  const res = await fetchHttpText(pageUrl, origin, activeCookie, userAgent);
+                  if (res.ok) {
+                    htmlBody = res.body;
+                  } else if (
+                    (res.status === 403 || res.status === 503) &&
+                    playwrightFallback &&
+                    !playwrightTransportUnreachable
+                  ) {
+                    const pwRes = await tryFetchHtmlPlaywright(
+                      ensurePool(),
+                      pageUrl,
+                      activeCookie,
+                      userAgent,
+                    );
+                    if (pwRes.updatedCookie) activeCookie = pwRes.updatedCookie;
+                    if (pwRes.ok) {
+                      htmlBody = pwRes.body;
+                      preferPlaywrightHtml = true;
+                    }
+                  }
+                } else if (playwrightFallback && !playwrightTransportUnreachable) {
+                  const pwRes = await tryFetchHtmlPlaywright(
+                    ensurePool(),
+                    pageUrl,
+                    activeCookie,
+                    userAgent,
+                  );
+                  if (pwRes.updatedCookie) activeCookie = pwRes.updatedCookie;
+                  if (pwRes.ok) htmlBody = pwRes.body;
+                }
                 if (!htmlBody) continue;
 
                 const { mediaUrls, nextPageUrls } = extractMediaLinksFromHtml(
