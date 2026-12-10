@@ -1,0 +1,1232 @@
+{
+  "inspector": "VidGrab AI Site Inspector v2",
+  "anonymized": true,
+  "eventsCount": 199,
+  "hostsLegend": {
+    "source1.test": "site_source",
+    "host1.test": "lecteur_ou_cdn",
+    "host2.test": "lecteur_ou_cdn",
+    "host3.test": "lecteur_ou_cdn",
+    "host4.test": "lecteur_ou_cdn",
+    "host5.test": "lecteur_ou_cdn",
+    "host6.test": "lecteur_ou_cdn",
+    "host7.test": "lecteur_ou_cdn",
+    "host8.test": "lecteur_ou_cdn",
+    "host9.test": "lecteur_ou_cdn",
+    "host10.test": "lecteur_ou_cdn",
+    "host11.test": "lecteur_ou_cdn",
+    "host12.test": "lecteur_ou_cdn",
+    "host13.test": "lecteur_ou_cdn",
+    "host14.test": "lecteur_ou_cdn",
+    "host15.test": "lecteur_ou_cdn",
+    "host16.test": "lecteur_ou_cdn",
+    "host17.test": "lecteur_ou_cdn",
+    "embed18-dood.test": "lecteur_ou_cdn",
+    "host19.test": "lecteur_ou_cdn",
+    "host20.test": "lecteur_ou_cdn",
+    "host21.test": "lecteur_ou_cdn",
+    "host22.test": "lecteur_ou_cdn",
+    "host23.test": "lecteur_ou_cdn",
+    "embed24-uqload.test": "lecteur_ou_cdn",
+    "host25.test": "lecteur_ou_cdn",
+    "embed26-vidmoly.test": "lecteur_ou_cdn",
+    "host27.test": "lecteur_ou_cdn",
+    "host28.test": "lecteur_ou_cdn",
+    "host29.test": "lecteur_ou_cdn",
+    "host30.test": "lecteur_ou_cdn",
+    "host31.test": "lecteur_ou_cdn"
+  },
+  "events": [
+    {
+      "time": "04:33:14.697",
+      "category": "SYS",
+      "summary": "Journal des actions réinitialisé"
+    },
+    {
+      "time": "04:33:22.819",
+      "category": "CLICK",
+      "summary": "Clic span.fa.fa-bars",
+      "details": "\/"
+    },
+    {
+      "time": "04:33:25.711",
+      "category": "CLICK",
+      "summary": "Clic a \"Films\"",
+      "details": "\/film-en-streaming\/"
+    },
+    {
+      "time": "04:33:26.080",
+      "category": "NAV",
+      "summary": "Navigation: https:\/\/source1.test\/film-en-streaming\/"
+    },
+    {
+      "time": "04:33:26.195",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/templates\/flemmixnew\/js\/fx_smart_search.js?v=20261205f"
+    },
+    {
+      "time": "04:33:27.385",
+      "category": "DOM",
+      "summary": "Structure \/film-en-streaming\/",
+      "details": "{\"reason\":\"page_finished\",\"path\":\"\/film-en-streaming\/\",\"cf\":false,\"forms\":[{\"action\":\"\",\"method\":\"post\",\"input\":\"input#story\"},{\"action\":\"\",\"method\":\"post\",\"input\":\"input#login_name\"}],\"selects\":[],\"linksCount\":8,\"linksSample\":[{\"text\":\"Le Seigneur des anneaux : Les Annea\",\"href\":\"https:\/\/source1.test\/serie-en-streaming\/37483-le-seigneur-des-anneaux-les-anneaux-de-pouvoir-saison-3.html\"},{\"text\":\"Game Of Thrones: House of the Drago\",\"href\":\"https:\/\/source1.test\/serie-en-streaming\/36342-game-of-thrones-house-of-the-dragon-saison-3.html\"},{\"text\":\"Le Seigneur des anneaux : Les Annea\",\"href\":\"https:\/\/source1.test\/serie-en-streaming\/37483-le-seigneur-des-anneaux-les-anneaux-de-pouvoir-saison-3.html\"},{\"text\":\"Game Of Thrones: House of the Drago\",\"href\":\"https:\/\/source1.test\/serie-en-streaming\/36342-game-of-thrones-house-of-the-dragon-saison-3.html\"},{\"text\":\"Animes\",\"href\":\"https:\/\/host1.test\/\"}],\"iframes\":[],\"jsVars\":[]}"
+    },
+    {
+      "time": "04:33:32.095",
+      "category": "CLICK",
+      "summary": "Clic div.mov-mask.flex-col",
+      "details": "\/film-en-streaming\/"
+    },
+    {
+      "time": "04:33:32.528",
+      "category": "NAV",
+      "summary": "Navigation: https:\/\/source1.test\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:33:33.015",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/index.php?controller=ajax&mod=search"
+    },
+    {
+      "time": "04:33:33.294",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:33:33.600",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host2.test\/e\/fyKKjwxlpLz7"
+    },
+    {
+      "time": "04:33:34.267",
+      "category": "DOM",
+      "summary": "Structure \/film-en-streaming\/37223-hope.html",
+      "details": "{\"reason\":\"page_finished\",\"path\":\"\/film-en-streaming\/37223-hope.html\",\"cf\":false,\"forms\":[{\"action\":\"\",\"method\":\"post\",\"input\":\"input#story\"},{\"action\":\"\",\"method\":\"post\",\"input\":\"\"},{\"action\":\"\",\"method\":\"post\",\"input\":\"input#login_name\"}],\"selects\":[],\"linksCount\":4,\"linksSample\":[{\"text\":\"Animes\",\"href\":\"https:\/\/host1.test\/\"},{\"text\":\"GUIDE\",\"href\":\"https:\/\/host3.test\/\"},{\"text\":\"Saisons Complètes\",\"href\":\"\/saison-complete\/\"},{\"text\":\"🌐 Guide Streaming\",\"href\":\"https:\/\/host3.test\/\"}],\"iframes\":[{\"id\":\"x_player_wfx\",\"cls\":\"\",\"src\":\"https:\/\/host2.test\/e\/fyKKjwxlpLz7\"}],\"jsVars\":[]}"
+    },
+    {
+      "time": "04:33:34.683",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/jquery\/3.3.1\/jquery.min.js"
+    },
+    {
+      "time": "04:33:34.684",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/pako\/2.1.0\/pako.min.js"
+    },
+    {
+      "time": "04:33:34.685",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/crypto-js\/4.2.0\/crypto-js.min.js"
+    },
+    {
+      "time": "04:33:35.213",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host2.test\/api\/stream"
+    },
+    {
+      "time": "04:33:36.123",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/e\/fyKKjwxlpLz7"
+    },
+    {
+      "time": "04:33:36.133",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host2.test\/e\/fyKKjwxlpLz7"
+    },
+    {
+      "time": "04:33:36.804",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/pako\/2.1.0\/pako.min.js"
+    },
+    {
+      "time": "04:33:36.804",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/crypto-js\/4.2.0\/crypto-js.min.js"
+    },
+    {
+      "time": "04:33:36.805",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/jquery\/3.3.1\/jquery.min.js"
+    },
+    {
+      "time": "04:33:36.994",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/api\/stream"
+    },
+    {
+      "time": "04:33:37.361",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (container)",
+      "details": "https:\/\/host5.test\/e\/fyKKjwxlpLz7"
+    },
+    {
+      "time": "04:33:37.501",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host5.test\/e\/fyKKjwxlpLz7"
+    },
+    {
+      "time": "04:33:38.103",
+      "category": "API",
+      "summary": "XHR GET \/index.php?controller=ajax&mod=adminfunction&id=37223&action=newsread&user_hash=842f3cb57b81f469647b41ed885ed7ef98fd7f79",
+      "details": "\/index.php?controller=ajax&mod=adminfunction&id=37223&action=newsread&user_hash=842f3cb57b81f469647b41ed885ed7ef98fd7f79"
+    },
+    {
+      "time": "04:33:38.107",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/index.php?controller=ajax&mod=adminfunction&id=37223&action=newsread&user_hash=<len:40>"
+    },
+    {
+      "time": "04:33:39.603",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host5.test\/e\/fyKKjwxlpLz7"
+    },
+    {
+      "time": "04:33:40.934",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host5.test\/api\/heartbeat"
+    },
+    {
+      "time": "04:33:41.128",
+      "category": "API",
+      "summary": "XHR POST \/ma-liste\/?api=guest_save",
+      "details": "\/ma-liste\/?api=guest_save"
+    },
+    {
+      "time": "04:33:41.708",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host5.test\/e\/fyKKjwxlpLz7"
+    },
+    {
+      "time": "04:33:41.963",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (720p)",
+      "details": "https:\/\/host6.test\/hls\/KZqZAkKKt18nIBBWhD0rF3E6SjCWkfPJ\/index_1280x720.m3u8"
+    },
+    {
+      "time": "04:33:43.828",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host5.test\/e\/fyKKjwxlpLz7"
+    },
+    {
+      "time": "04:33:43.854",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (720p)",
+      "details": "https:\/\/host6.test\/hls\/KZqZAkKKt18nIBBWhD0rF3E6SjCWkfPJ\/index_1280x720.m3u8"
+    },
+    {
+      "time": "04:33:45.906",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host5.test\/e\/fyKKjwxlpLz7"
+    },
+    {
+      "time": "04:33:48.006",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host5.test\/e\/fyKKjwxlpLz7"
+    },
+    {
+      "time": "04:33:48.394",
+      "category": "API",
+      "summary": "XHR POST \/ajax_player.php",
+      "details": "\/ajax_player.php"
+    },
+    {
+      "time": "04:33:48.400",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:33:48.470",
+      "category": "CLICK",
+      "summary": "Clic a \"Voe\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:33:48.694",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host7.test\/e\/v269npqyvhg1"
+    },
+    {
+      "time": "04:33:49.788",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/jquery\/3.7.1\/jquery.min.js"
+    },
+    {
+      "time": "04:33:50.047",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/bootstrap\/5.3.3\/js\/bootstrap.bundle.min.js"
+    },
+    {
+      "time": "04:33:51.537",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/vanilla-lazyload\/10.17.0\/lazyload.min.js"
+    },
+    {
+      "time": "04:33:52.113",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host8.test\/utils\/xapi\/multi-sync.html?p=19564_2&endpoint=us-east&gdpr=0"
+    },
+    {
+      "time": "04:33:52.114",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host9.test\/?gdpr=0&gdpr_consent=null&us_privacy=null&r=<len:153>"
+    },
+    {
+      "time": "04:33:52.131",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host10.test\/AdServer\/js\/user_sync.html?p=156592&predirect=<len:146>&gdpr=0"
+    },
+    {
+      "time": "04:33:52.134",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host11.test\/api\/sync?callerId=6&nwid=3630&gdpr=0&gdpr_consent=null&url=<len:118>"
+    },
+    {
+      "time": "04:33:52.136",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host12.test\/sync-iframe?gdpr=0&gdpr_consent=null&redirect=<len:126>"
+    },
+    {
+      "time": "04:33:52.140",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host13.test\/getuid\/12991?gdpr=0&gdpr_consent=null&us_privacy=null&r=<len:145>"
+    },
+    {
+      "time": "04:33:52.217",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host14.test\/api\/1.0\/id5-api.js"
+    },
+    {
+      "time": "04:33:52.249",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host7.test\/e\/v269npqyvhg1"
+    },
+    {
+      "time": "04:33:54.352",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host7.test\/e\/v269npqyvhg1"
+    },
+    {
+      "time": "04:33:56.456",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host7.test\/e\/v269npqyvhg1"
+    },
+    {
+      "time": "04:33:57.508",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host7.test\/e\/v269npqyvhg1"
+    },
+    {
+      "time": "04:33:57.875",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (720p)",
+      "details": "https:\/\/host15.test\/engine\/hls2-c\/01\/18578\/4m1pvmmeoshv_,n,.urlset\/index-v1-a1.m3u8?t=<len:43>&s=1796866429&e=14400&f=95401774&node=<len:44>&i=0.1&sp=2500&asn=37054&q=n&rq=<len:40>"
+    },
+    {
+      "time": "04:33:58.933",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (Auto)",
+      "details": "https:\/\/host15.test\/engine\/hls2-c\/01\/18578\/4m1pvmmeoshv_,n,.urlset\/index-v1-a1.m3u8?t=<len:43>&s=1796866429&e=14400&f=95401774&node=<len:44>&i=0.1&sp=2500&asn=37054&q=n&rq=<len:40>"
+    },
+    {
+      "time": "04:33:59.607",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host7.test\/e\/v269npqyvhg1"
+    },
+    {
+      "time": "04:34:01.509",
+      "category": "API",
+      "summary": "XHR POST \/ajax_player.php",
+      "details": "\/ajax_player.php"
+    },
+    {
+      "time": "04:34:01.515",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:34:01.618",
+      "category": "CLICK",
+      "summary": "Clic a \"LuLuTV\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:34:01.727",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host7.test\/e\/v269npqyvhg1"
+    },
+    {
+      "time": "04:34:01.832",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host16.test\/e\/dksicrst0t9z"
+    },
+    {
+      "time": "04:34:03.663",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host16.test\/e\/dksicrst0t9z"
+    },
+    {
+      "time": "04:34:05.672",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host16.test\/e\/dksicrst0t9z"
+    },
+    {
+      "time": "04:34:07.773",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host16.test\/e\/dksicrst0t9z"
+    },
+    {
+      "time": "04:34:09.874",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host16.test\/e\/dksicrst0t9z"
+    },
+    {
+      "time": "04:34:10.398",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host16.test\/dl?op=view&file_code=dksicrst0t9z&hash=<len:59>&embed=1&referer=flemmix.bio&adb=0"
+    },
+    {
+      "time": "04:34:10.927",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host16.test\/e\/dksicrst0t9z"
+    },
+    {
+      "time": "04:34:13.032",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host16.test\/e\/dksicrst0t9z"
+    },
+    {
+      "time": "04:34:15.133",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host16.test\/e\/dksicrst0t9z"
+    },
+    {
+      "time": "04:34:16.926",
+      "category": "API",
+      "summary": "XHR POST \/ajax_player.php",
+      "details": "\/ajax_player.php"
+    },
+    {
+      "time": "04:34:16.933",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:34:17.040",
+      "category": "CLICK",
+      "summary": "Clic a \"DdStream\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:34:17.247",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host16.test\/e\/dksicrst0t9z"
+    },
+    {
+      "time": "04:34:17.250",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host17.test\/e\/ziicoyouip9o"
+    },
+    {
+      "time": "04:34:18.182",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/jquery-cookie\/1.4.1\/jquery.cookie.min.js"
+    },
+    {
+      "time": "04:34:18.184",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/embed18-dood.test\/ajax\/libs\/react-dom\/19.1.1\/cjs\/react-dom.get.min.js"
+    },
+    {
+      "time": "04:34:18.185",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/jquery\/3.5.1\/jquery.min.js"
+    },
+    {
+      "time": "04:34:18.471",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/video.js\/7.21.5\/video.min.js"
+    },
+    {
+      "time": "04:34:18.473",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/videojs-hotkeys\/0.2.28\/videojs.hotkeys.min.js"
+    },
+    {
+      "time": "04:34:18.474",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/embed18-dood.test\/js\/embed3.js"
+    },
+    {
+      "time": "04:34:19.346",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "data:text\/html;charset=utf-8;base64,PGltZyBzcmM9Imh0dHBzOi8vdjUwNGdnLmNsb3VkYXRhY2RuLmNvbS9mYXZpY29uLmljbz9pIj48L2ltZz4="
+    },
+    {
+      "time": "04:34:19.370",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host17.test\/e\/ziicoyouip9o"
+    },
+    {
+      "time": "04:34:19.388",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/cdn-cgi\/challenge-platform\/h\/b\/turnstile\/f\/av0\/rch\/v2cs5\/0x4AAAAAACG1WpknuMcKANY-\/auto\/fbE\/new\/invisible?lang=auto"
+    },
+    {
+      "time": "04:34:21.812",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host17.test\/e\/ziicoyouip9o"
+    },
+    {
+      "time": "04:34:23.651",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host17.test\/e\/ziicoyouip9o"
+    },
+    {
+      "time": "04:34:25.594",
+      "category": "SNIFF",
+      "summary": "Flux MP4 capturé (Auto)",
+      "details": "https:\/\/host19.test\/u5kj6ha6tlp3sdgge5c32yqri4upygjxbruoemlgqmn33vxm5mm5mnd7xfva\/c5usmwlrk4~gfpwuCgXmN?token=<len:24>&expiry=1796866459343"
+    },
+    {
+      "time": "04:34:32.022",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host20.test\/iDCGWXGDvTSYcllI\/70849\/?scontext_r=<len:43>&nrb=1&param_3=nortb_fallback&md=<len:1198>&ec=<len:67>&fc=UqEfUY2gCKK2Hc0qy3VW2A&pr=SQAzLbg2q3N4QBUWWGifYw&pmf=OkNYZgOjjGP9KPzkDNW3WQ&brt=1&pmr=OkNYZgOjjGP9KPzkDNW3WQ"
+    },
+    {
+      "time": "04:34:32.859",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host21.test\/sm-click241025-7.html?zoneid=10629058&zoneid_under=10501868&zoneid_h=10501868&ymid=D9B99440-F439-11F1-AC47-6FF8A6301B2F&zoneid_auto=10501868&auto_time=30&state=1&clicks=2&source_id=213781&tt=2&ref=test54"
+    },
+    {
+      "time": "04:34:35.109",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host22.test\/afu.php?z=10501868&ymid=D9B99440-F439-11F1-AC47-6FF8A6301B2F&var=213781"
+    },
+    {
+      "time": "04:34:42.469",
+      "category": "API",
+      "summary": "XHR POST \/ajax_player.php",
+      "details": "\/ajax_player.php"
+    },
+    {
+      "time": "04:34:42.475",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:34:42.506",
+      "category": "CLICK",
+      "summary": "Clic a \"Save\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:34:42.788",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host23.test\/e\/b70t90f3vd31"
+    },
+    {
+      "time": "04:34:44.591",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host23.test\/e\/b70t90f3vd31"
+    },
+    {
+      "time": "04:34:46.592",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host23.test\/e\/b70t90f3vd31"
+    },
+    {
+      "time": "04:34:47.702",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host23.test\/dl"
+    },
+    {
+      "time": "04:34:48.965",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (File is no longer available as it expired or has been delete)",
+      "details": "https:\/\/host23.test\/dl"
+    },
+    {
+      "time": "04:34:49.769",
+      "category": "API",
+      "summary": "XHR POST \/ajax_player.php",
+      "details": "\/ajax_player.php"
+    },
+    {
+      "time": "04:34:49.776",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:34:49.891",
+      "category": "CLICK",
+      "summary": "Clic a \"Uqload\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:34:50.082",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:34:50.886",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (File is no longer available as it expired or has been delete)",
+      "details": "https:\/\/host23.test\/dl"
+    },
+    {
+      "time": "04:34:51.821",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host4.test\/ajax\/libs\/jquery\/3.7.1\/jquery.min.js?uq=1796866491815"
+    },
+    {
+      "time": "04:34:52.089",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:34:54.024",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:34:55.844",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:34:56.159",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (720p)",
+      "details": "https:\/\/embed24-uqload.test\/hls2\/04\/05948\/ud0l764tdhqc_n\/index-v1-a1.m3u8?t=<len:43>&s=1796866491&e=14400&v=852453&i=102.17&sp=0"
+    },
+    {
+      "time": "04:34:56.575",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (360p)",
+      "details": "https:\/\/embed24-uqload.test\/hls2\/04\/05948\/ud0l764tdhqc_l\/index-v1-a1.m3u8?t=<len:43>&s=1796866491&e=14400&v=852453&i=102.17&sp=0"
+    },
+    {
+      "time": "04:34:57.059",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host25.test\/api\/v1\/p\/p.gif?p=<len:1540>&s=<len:74>"
+    },
+    {
+      "time": "04:34:57.060",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host25.test\/api\/v1\/p\/p.gif?p=<len:1540>&r=1&s=<len:74>&w=t"
+    },
+    {
+      "time": "04:34:57.261",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:34:57.895",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (Auto)",
+      "details": "https:\/\/embed24-uqload.test\/hls2\/04\/05948\/ud0l764tdhqc_n\/index-v1-a1.m3u8?t=<len:43>&s=1796866491&e=14400&v=852453&i=102.17&sp=0"
+    },
+    {
+      "time": "04:34:58.156",
+      "category": "SNIFF",
+      "summary": "Flux MP4 capturé (360p)",
+      "details": "https:\/\/host25.test\/pJkKzRo3XhPEfNt1C4apaA==,1796866555\/videos\/e\/d\/573c528c93d7fc50cb02a50ccc3cc8eb33c50a\/420x360.mp4"
+    },
+    {
+      "time": "04:34:59.375",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:35:01.451",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:35:03.555",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:35:05.666",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:35:07.765",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:35:09.860",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:35:11.978",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:35:14.252",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:35:16.163",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/embed24-uqload.test\/embed-ud0l764tdhqc.html"
+    },
+    {
+      "time": "04:35:18.168",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host23.test\/dl"
+    },
+    {
+      "time": "04:35:18.264",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (File is no longer available as it expired or has been delete)",
+      "details": "https:\/\/host23.test\/dl"
+    },
+    {
+      "time": "04:35:21.047",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (File is no longer available as it expired or has been delete)",
+      "details": "https:\/\/host23.test\/dl"
+    },
+    {
+      "time": "04:35:23.140",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (File is no longer available as it expired or has been delete)",
+      "details": "https:\/\/host23.test\/dl"
+    },
+    {
+      "time": "04:35:25.594",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (File is no longer available as it expired or has been delete)",
+      "details": "https:\/\/host23.test\/dl"
+    },
+    {
+      "time": "04:35:28.129",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (File is no longer available as it expired or has been delete)",
+      "details": "https:\/\/host23.test\/dl"
+    },
+    {
+      "time": "04:35:30.487",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (File is no longer available as it expired or has been delete)",
+      "details": "https:\/\/host23.test\/dl"
+    },
+    {
+      "time": "04:35:30.712",
+      "category": "CLICK",
+      "summary": "Clic a \"Vmoly\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:35:30.717",
+      "category": "API",
+      "summary": "XHR POST \/ajax_player.php",
+      "details": "\/ajax_player.php"
+    },
+    {
+      "time": "04:35:30.724",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:35:31.266",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/embed26-vidmoly.test\/embed-dr5iixquidcm.html"
+    },
+    {
+      "time": "04:35:31.838",
+      "category": "ERROR",
+      "summary": "HTTP 404 (iframe lecteur)",
+      "details": "https:\/\/embed26-vidmoly.test\/embed-dr5iixquidcm.html"
+    },
+    {
+      "time": "04:35:32.799",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (Sorry This video not found!)",
+      "details": "https:\/\/embed26-vidmoly.test\/embed-dr5iixquidcm.html"
+    },
+    {
+      "time": "04:35:34.208",
+      "category": "API",
+      "summary": "XHR POST \/ajax_player.php",
+      "details": "\/ajax_player.php"
+    },
+    {
+      "time": "04:35:34.216",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:35:34.310",
+      "category": "CLICK",
+      "summary": "Clic a \"Filelions\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:35:34.529",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host27.test\/v\/gh7wf0nwilo6"
+    },
+    {
+      "time": "04:35:35.347",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (Sorry This video not found!)",
+      "details": "https:\/\/embed26-vidmoly.test\/embed-dr5iixquidcm.html"
+    },
+    {
+      "time": "04:35:38.208",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host27.test\/v\/gh7wf0nwilo6"
+    },
+    {
+      "time": "04:35:40.005",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (Auto)",
+      "details": "https:\/\/host28.test\/N9AMlcuPtQ8N\/hls3\/01\/08728\/gh7wf0nwilo6_n\/index-v1-a1.txt"
+    },
+    {
+      "time": "04:35:40.011",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (720p)",
+      "details": "https:\/\/host28.test\/N9AMlcuPtQ8N\/hls3\/01\/08728\/gh7wf0nwilo6_n\/index-v1-a1.txt"
+    },
+    {
+      "time": "04:35:40.304",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host27.test\/v\/gh7wf0nwilo6"
+    },
+    {
+      "time": "04:35:42.420",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host27.test\/v\/gh7wf0nwilo6"
+    },
+    {
+      "time": "04:35:44.508",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host27.test\/v\/gh7wf0nwilo6"
+    },
+    {
+      "time": "04:35:46.608",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host27.test\/v\/gh7wf0nwilo6"
+    },
+    {
+      "time": "04:35:48.709",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host27.test\/v\/gh7wf0nwilo6"
+    },
+    {
+      "time": "04:35:48.975",
+      "category": "API",
+      "summary": "XHR POST \/ajax_player.php",
+      "details": "\/ajax_player.php"
+    },
+    {
+      "time": "04:35:48.981",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:35:49.077",
+      "category": "CLICK",
+      "summary": "Clic a \"Swish\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:35:49.292",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:35:50.805",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host27.test\/v\/gh7wf0nwilo6"
+    },
+    {
+      "time": "04:35:52.460",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:35:54.349",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:35:55.335",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (720p)",
+      "details": "https:\/\/host29.test\/stream\/KmcluQ7emANw1_MCgCJm1g\/kjhhiuahiuhgihdf\/1796909750\/76017509\/index-v1-a1.m3u8"
+    },
+    {
+      "time": "04:35:55.914",
+      "category": "SNIFF",
+      "summary": "Flux HLS capturé (Auto)",
+      "details": "https:\/\/host29.test\/stream\/KmcluQ7emANw1_MCgCJm1g\/kjhhiuahiuhgihdf\/1796909750\/76017509\/index-v1-a1.m3u8"
+    },
+    {
+      "time": "04:35:56.463",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:35:58.264",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:00.299",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:02.397",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:04.228",
+      "category": "API",
+      "summary": "XHR POST \/ajax_player.php",
+      "details": "\/ajax_player.php"
+    },
+    {
+      "time": "04:36:04.234",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:36:04.294",
+      "category": "CLICK",
+      "summary": "Clic a \"Netu\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:36:04.502",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:04.535",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host30.test\/embed\/5JkPnzFllTonE6w"
+    },
+    {
+      "time": "04:36:06.622",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:08.707",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:10.073",
+      "category": "API",
+      "summary": "XHR POST \/ajax_player.php",
+      "details": "\/ajax_player.php"
+    },
+    {
+      "time": "04:36:10.079",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:36:10.177",
+      "category": "CLICK",
+      "summary": "Clic a \"VOSTFR 1\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:36:10.538",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host2.test\/e\/0DJOVXXujrZF"
+    },
+    {
+      "time": "04:36:10.811",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:11.173",
+      "category": "CLICK",
+      "summary": "Clic a \"Netu\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:36:11.195",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host30.test\/embed\/5JkPnzFllTonE6w"
+    },
+    {
+      "time": "04:36:11.714",
+      "category": "CLICK",
+      "summary": "Clic a.active-host \"Netu\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:36:12.898",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:13.647",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host29.test\/dl?op=view&file_code=1s1x06qwf0w5&hash=<len:59>&embed=1&referer=flemmix.bio&adb=0&hls4=1"
+    },
+    {
+      "time": "04:36:14.300",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:15.347",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (btn)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:16.402",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:17.424",
+      "category": "API",
+      "summary": "XHR POST \/ajax_player.php",
+      "details": "\/ajax_player.php"
+    },
+    {
+      "time": "04:36:17.431",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/source1.test\/ajax_player.php"
+    },
+    {
+      "time": "04:36:17.515",
+      "category": "CLICK",
+      "summary": "Clic a \"Fire\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:36:17.735",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    },
+    {
+      "time": "04:36:18.510",
+      "category": "IFRAME",
+      "summary": "Lecteur play_ready (video)",
+      "details": "https:\/\/host29.test\/e\/1s1x06qwf0w5"
+    },
+    {
+      "time": "04:36:18.626",
+      "category": "ERROR",
+      "summary": "HTTP 404 (iframe lecteur)",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    },
+    {
+      "time": "04:36:19.125",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (404 Video Not Found This video may have been removed, delete)",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    },
+    {
+      "time": "04:36:21.152",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (404 Video Not Found This video may have been removed, delete)",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    },
+    {
+      "time": "04:36:22.789",
+      "category": "CLICK",
+      "summary": "Clic a \"Netu\"",
+      "details": "\/film-en-streaming\/37223-hope.html"
+    },
+    {
+      "time": "04:36:22.797",
+      "category": "API",
+      "summary": "Requête sous-ressource",
+      "details": "https:\/\/host30.test\/embed\/5JkPnzFllTonE6w"
+    },
+    {
+      "time": "04:36:23.599",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (404 Video Not Found This video may have been removed, delete)",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    },
+    {
+      "time": "04:36:25.706",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (404 Video Not Found This video may have been removed, delete)",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    },
+    {
+      "time": "04:36:28.501",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (404 Video Not Found This video may have been removed, delete)",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    },
+    {
+      "time": "04:36:31.300",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (404 Video Not Found This video may have been removed, delete)",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    },
+    {
+      "time": "04:36:34.103",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (404 Video Not Found This video may have been removed, delete)",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    },
+    {
+      "time": "04:36:36.903",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (404 Video Not Found This video may have been removed, delete)",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    },
+    {
+      "time": "04:36:39.704",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (404 Video Not Found This video may have been removed, delete)",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    },
+    {
+      "time": "04:36:42.152",
+      "category": "IFRAME",
+      "summary": "Lecteur dead (404 Video Not Found This video may have been removed, delete)",
+      "details": "https:\/\/host31.test\/e\/p8NJ6jjy"
+    }
+  ]
+}

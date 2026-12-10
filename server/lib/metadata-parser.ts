@@ -179,6 +179,9 @@ export function parseHtmlPage(
     Boolean(dleNewsIdQueryMatch || dleSlugIdMatch) ||
     html.includes('/engine/ajax/') ||
     html.includes('dle_root') ||
+    html.includes('ajax_player.php') ||
+    html.includes('flemmix') ||
+    $('#x_player_wfx').length > 0 ||
     $('.player-option, button.play-button').length > 0;
 
   const tmdbId =
@@ -275,7 +278,7 @@ export function parseHtmlPage(
   const hasEpisodePatternInUrl = /\/episode[s]?\/|s\d{1,2}e\d{1,3}|saison-\d+-episode-\d+/i.test(lowerUrl);
   const hasSeriePatternInUrl = /\/serie[s]?\/|\/anime[s]?\//i.test(lowerUrl) && !hasEpisodePatternInUrl;
   const playerButtonElements = $(
-    'button.cfp-item, .cfp-item, button.cfp-menu-btn, .cfp-menu-btn, .cfp-menu button, .cfp-menu a, .dooplay_player_option, button.player-option, .player-option, button.play-button, .play-button, [data-player], [data-player-url], [data-iframe], [data-embed], [data-embed-url], select.player-select option, select[name*="player"] option',
+    'button.cfp-item, .cfp-item, button.cfp-menu-btn, .cfp-menu-btn, .cfp-menu button, .cfp-menu a, .dooplay_player_option, button.player-option, .player-option, button.play-button, .play-button, .players-tabs a, #player-servers a, .player-servers a, .server-item a, a.active-host, a[onclick*="ajax_player"], a[data-server], [data-player], [data-player-url], [data-iframe], [data-embed], [data-embed-url], select.player-select option, select[name*="player"] option',
   );
 
   let pageKind: ParsedHtmlPage['pageKind'] = 'film';

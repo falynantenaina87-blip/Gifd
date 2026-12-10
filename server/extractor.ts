@@ -798,7 +798,7 @@ export async function extractMediaPage(
     };
   }
 
-  if (pageRes.status === 403 && !isCloudflare && !playwrightFallback) {
+  if (pageRes.status === 403 && !isCloudflare) {
     return {
       url: targetUrl,
       pageKind: 'error',

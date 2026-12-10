@@ -62,7 +62,10 @@ const KNOWN_PROVIDERS: Array<{ match: RegExp; name: string }> = [
   { match: /dood(?:stream|cdn|\.)/i, name: 'DoodStream' },
   { match: /sibnet/i, name: 'Sibnet' },
   { match: /sendvid/i, name: 'Sendvid' },
-  { match: /lulustream|luluvdo/i, name: 'Lulustream' },
+  { match: /lulutv|lulustream|luluvdo/i, name: 'Lulustream' },
+  { match: /ddstream/i, name: 'DdStream' },
+  { match: /filelions/i, name: 'Filelions' },
+  { match: /swish/i, name: 'Swish' },
   { match: /fembed|femax/i, name: 'Fembed' },
   { match: /netu|waaw|hqq/i, name: 'Netu' },
   { match: /mixdrop/i, name: 'Mixdrop' },
@@ -178,6 +181,7 @@ export function isWrapperUrl(rawUrl: string, sourceOrigin?: string): boolean {
     lower.includes('video.php') ||
     lower.includes('/protect/') ||
     lower.includes('/engine/ajax/') ||
+    lower.includes('ajax_player.php') ||
     lower.includes('/wp-json/coflix/v1/play') ||
     lower.includes('admin-ajax.php')
   ) {
