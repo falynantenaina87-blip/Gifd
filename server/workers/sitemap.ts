@@ -719,7 +719,6 @@ async function runSitemapDiscovery(): Promise<void> {
               `${origin}/films-en-streaming/`,
               `${origin}/sagas/`,
               `${origin}/collections/`,
-              `${origin}/`,
             ]
           : [
               `${origin}/`,
@@ -732,50 +731,60 @@ async function runSitemapDiscovery(): Promise<void> {
         const pageQueue: string[] = [...seedArchives];
         let activeHtmlWorkers = 0;
 
-        const htmlWorker = async () => {
-          while (visitedPages.size < maxPages) {
-            const pageUrl = pageQueue.shift();
-            if (!pageUrl) {
-              if (activeHtmlWorkers === 0) break;
-              await new Promise((r) => setTimeout(r, 25));
-              continue;
-            }
-            if (visitedPages.has(pageUrl)) continue;
-            visitedPages.add(pageUrl);
-            activeHtmlWorkers += 1;
-
-            try {
-              const htmlBody =
-                pageUrl === `${origin}/` && effectiveHomeBody
-                  ? effectiveHomeBody
-                  : (await fetchHttpText(pageUrl, origin, activeCookie, userAgent)).body;
-              if (!htmlBody) continue;
-
-              const { mediaUrls, nextPageUrls } = extractMediaLinksFromHtml(
-                htmlBody,
-                pageUrl,
-                origin,
-                { moviesOnly },
-              );
-              for (const mUrl of mediaUrls) {
-                if (!isEditorialOrIgnoredUrl(mUrl, moviesOnly) && !discovered.has(mUrl)) {
-                  discovered.set(mUrl, null);
-                }
+        const runHtmlQueue = async () => {
+          const htmlWorker = async () => {
+            while (visitedPages.size < maxPages) {
+              const pageUrl = pageQueue.shift();
+              if (!pageUrl) {
+                if (activeHtmlWorkers === 0) break;
+                await new Promise((r) => setTimeout(r, 25));
+                continue;
               }
-              for (const nextUrl of nextPageUrls) {
-                if (!visitedPages.has(nextUrl) && visitedPages.size + pageQueue.length < maxPages * 2) {
-                  pageQueue.push(nextUrl);
+              if (visitedPages.has(pageUrl)) continue;
+              visitedPages.add(pageUrl);
+              activeHtmlWorkers += 1;
+
+              try {
+                const htmlBody =
+                  pageUrl === `${origin}/` && effectiveHomeBody
+                    ? effectiveHomeBody
+                    : (await fetchHttpText(pageUrl, origin, activeCookie, userAgent)).body;
+                if (!htmlBody) continue;
+
+                const { mediaUrls, nextPageUrls } = extractMediaLinksFromHtml(
+                  htmlBody,
+                  pageUrl,
+                  origin,
+                  { moviesOnly },
+                );
+                for (const mUrl of mediaUrls) {
+                  if (!isEditorialOrIgnoredUrl(mUrl, moviesOnly) && !discovered.has(mUrl)) {
+                    discovered.set(mUrl, null);
+                  }
                 }
+                for (const nextUrl of nextPageUrls) {
+                  if (!visitedPages.has(nextUrl) && visitedPages.size + pageQueue.length < maxPages * 2) {
+                    pageQueue.push(nextUrl);
+                  }
+                }
+              } finally {
+                activeHtmlWorkers -= 1;
               }
-            } finally {
-              activeHtmlWorkers -= 1;
             }
-          }
+          };
+
+          await Promise.all(
+            Array.from({ length: Math.min(concurrency, maxPages) }, () => htmlWorker()),
+          );
         };
 
-        await Promise.all(
-          Array.from({ length: Math.min(concurrency, maxPages) }, () => htmlWorker()),
-        );
+        await runHtmlQueue();
+
+        // Si aucune catégorie dédiée aux films n'a retourné d'URLs en mode moviesOnly, parcourir la page d'accueil
+        if (moviesOnly && discovered.size === 0 && !visitedPages.has(`${origin}/`)) {
+          pageQueue.push(`${origin}/`);
+          await runHtmlQueue();
+        }
       }
 
       if (discovered.size > 0) {

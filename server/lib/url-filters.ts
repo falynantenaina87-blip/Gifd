@@ -2,6 +2,7 @@ import type { LangueType, MediaType, QualiteType } from '../types';
 
 const IGNORED_SITEMAP_PATTERNS = [
   'page-sitemap',
+  'static.xml',
   'category',
   'post_tag',
   'genre',

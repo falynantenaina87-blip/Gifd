@@ -240,13 +240,23 @@ test('extractMediaLinksFromHtml and extractWpRestUrls discover catalog items fro
 
   const dleHtml = `
     <a href="/15141758-omega.html">Omega</a>
+    <a href="/index.php?newsid=998877">NewsId Film</a>
     <a href="/films/page/2/">Page 2</a>
+    <a href="/?cstart=3">Page 3</a>
   `;
   const dleLinks = extractMediaLinksFromHtml(dleHtml, 'https://flemmix.test/', 'https://flemmix.test', {
     moviesOnly: true,
   });
-  assert.deepEqual(dleLinks.mediaUrls, ['https://flemmix.test/15141758-omega.html']);
-  assert.deepEqual(dleLinks.nextPageUrls, ['https://flemmix.test/films/page/2/']);
+  assert.deepEqual(dleLinks.mediaUrls, [
+    'https://flemmix.test/15141758-omega.html',
+    'https://flemmix.test/index.php?newsid=998877',
+  ]);
+  assert.deepEqual(dleLinks.nextPageUrls, [
+    'https://flemmix.test/films/page/2/',
+    'https://flemmix.test/?cstart=3',
+  ]);
+  assert.equal(shouldProcessSitemapUrl('https://flemmix.test/uploads/static.xml', true), false);
+  assert.equal(shouldProcessSitemapUrl('https://flemmix.test/uploads/news1.xml', true), true);
 
   const wp = extractWpRestUrls([
     { link: 'https://coflix.red/film/alien-1979/', modified_gmt: '2026-12-01T10:00:00' },

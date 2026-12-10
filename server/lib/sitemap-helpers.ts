@@ -131,13 +131,19 @@ export function extractMediaLinksFromHtml(
       continue;
     }
 
-    if (/\/page\/\d+\/?$/i.test(lowerPath)) {
+    const isPagination =
+      /\/page\/\d+\/?$/i.test(lowerPath) ||
+      /^\d+$/.test(abs.searchParams.get('cstart') ?? '');
+    if (isPagination) {
       nextPageUrls.add(cleanUrl);
       continue;
     }
 
+    const isDleNewsIdUrl = /^\d{1,12}$/.test(abs.searchParams.get('newsid') ?? '');
     if (
-      (MEDIA_LINK_HINT_RE.test(lowerPath) || DLE_MEDIA_HTML_RE.test(lowerPath)) &&
+      (MEDIA_LINK_HINT_RE.test(lowerPath) ||
+        DLE_MEDIA_HTML_RE.test(lowerPath) ||
+        isDleNewsIdUrl) &&
       !/^\/(?:films|movies|sagas|collections|series|animes|episodes)\/?$/i.test(lowerPath)
     ) {
       mediaUrls.add(cleanUrl);
